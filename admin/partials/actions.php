@@ -620,6 +620,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'save_image_generation_settings') {
             $newEnabled      = isset($_POST['image_generation_enabled']) ? '1' : '0';
             $newEndpointId   = (int) ($_POST['image_endpoint_id'] ?? 0);
+            $newModel        = trim((string) ($_POST['image_model'] ?? ''));
             $newNotify       = isset($_POST['image_notify_enabled']) ? '1' : '0';
             $newConsent      = trim($_POST['image_notify_consent_text'] ?? '');
             $newSubject      = trim($_POST['image_notify_email_subject'] ?? '');
@@ -632,13 +633,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $flashError = 'Ungültiger Image-Endpunkt ausgewählt.';
             } elseif ($newEndpointId > 0 && imageIntEndpoint($newEndpointId) === null) {
                 $flashError = 'Der ausgewählte Image-Endpunkt existiert nicht mehr.';
+            } elseif ($newModel !== '' && preg_match('#^[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+$#', $newModel) !== 1) {
+                $flashError = 'Ungültiger Modellname. Bitte ein Modell aus der Liste wählen.';
             } elseif ($newBaseUrl !== '' && filter_var($newBaseUrl, FILTER_VALIDATE_URL) === false) {
                 $flashError = 'Die Basis-URL für die Links muss eine gültige URL sein (z. B. https://chat.example.org).';
             } elseif ($newNotify === '1' && $newSubject === '') {
                 $flashError = 'Der Betreff der Benachrichtigungsmail darf nicht leer sein.';
             } else {
+                $previousModel = imageIntModel();
                 setSetting('image_generation_enabled', $newEnabled);
                 setSetting('image_endpoint_id', (string) $newEndpointId);
+                setSetting('image_model', $newModel);
                 setSetting('image_notify_enabled', $newNotify);
                 setSetting('image_notify_consent_text', $newConsent === '' ? IMAGE_NOTIFY_CONSENT_DEFAULT : $newConsent);
                 setSetting('image_notify_email_subject', $newSubject === '' ? IMAGE_NOTIFY_EMAIL_SUBJECT_DEFAULT : $newSubject);
@@ -654,6 +659,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $imageUrl             = imageIntUrl();
                 $imageUrlSrc          = imageIntUrlSource();
                 $imageTimeout         = imageIntTimeout();
+                $imageModel           = imageIntModel();
                 $imageNotifyEnabled   = imageNotifyEnabled();
                 $imageConsentText     = getImageNotifyConsentText();
                 $imageMailSubject     = getImageNotifyEmailSubject();
@@ -662,7 +668,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $imageAntiTriggerText = getImagePromptAntiTriggerText();
                 $imageNotifyBaseUrl   = trim(getSetting('image_notify_base_url', ''));
 
-                $flashOk = 'Einstellungen der Bildgenerierung gespeichert.';
+                // Apply the selection immediately on the active ImageInt host so
+                // it is active for all users without waiting for the next chat
+                // request. Failures do not discard the saved selection: the model
+                // id is also sent with every generation request.
+                $modelNote = '';
+                $modelRejected = '';
+                if ($imageUrl !== '' && $newModel !== $previousModel) {
+                    $selection = $newModel !== ''
+                        ? imageIntSelectModel($newModel)
+                        : imageIntResetModel();
+                    if (!$selection['ok'] && !$selection['loading']) {
+                        $errorCode = (string) $selection['error'];
+                        $errorText = $selection['message'] !== '' ? $selection['message'] : $errorCode;
+                        if (in_array($errorCode, ['cuda_required', 'unknown_model'], true)) {
+                            // Do not persist a model the endpoint refuses; it would
+                            // break every future image request for all users.
+                            setSetting('image_model', $previousModel);
+                            $imageModel = $previousModel;
+                            $modelRejected = $errorText;
+                        } else {
+                            $modelNote = ' Hinweis: Das Umschalten auf ImageInt hat nicht sofort '
+                                . 'geklappt (' . $errorText
+                                . '). Die Auswahl gilt trotzdem für alle weiteren Aufträge.';
+                        }
+                    }
+                }
+
+                if ($modelRejected !== '') {
+                    $flashOk = 'Sonstige Einstellungen der Bildgenerierung gespeichert.';
+                    $flashError = 'Das Bildmodell wurde nicht übernommen: ' . $modelRejected;
+                } else {
+                    $flashOk = 'Einstellungen der Bildgenerierung gespeichert.' . $modelNote;
+                }
             }
 
         // ── Add ImageInt endpoint ─────────────────────────────────────────────

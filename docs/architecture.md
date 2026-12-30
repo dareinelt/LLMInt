@@ -732,7 +732,13 @@ Text-LLM ── Tool-Aufruf generate_image ──► api/chat.php
   60 s, pausiert bei verstecktem Tab) und rendert pro Komponente einen Balken
   „⏬ Modell-Download". `quiet=1` unterdrückt den Access-Log-Eintrag, `compact=1`
   überspringt `/v1/models` und `fresh=1` umgeht den Health-Cache von ImageInt
-  (`?fresh=1` auf `/v1/ready` und `/v1/health`), damit die Balken live laufen. Der
+  (`?fresh=1` auf `/v1/ready` und `/v1/health`), damit die Balken live laufen. Das
+  global gewählte Bildmodell (`image_model`) wird beim Speichern über
+  `POST /v1/models/select` gesetzt und mit jedem Bildauftrag gesendet; Turbo
+  erscheint nur bei erkannter CUDA-GPU (Q4, 8 Schritte, 8-GB-VRAM-Budget mit
+  automatischem CPU-Offloading). `api/image_benchmark.php` führt einen
+  reproduzierbaren Benchmark (fester Prompt/Seed/Größe, Enhancer aus) aus und
+  meldet Zeit pro Bild samt Hardware-Metadaten. Der
   Fortschritt wird in `imageIntComponentProgress()` tolerant aus optionalen Feldern
   gelesen (`percent`, `bytes_downloaded`/`bytes_total`, `files_downloaded`/`files_total`,
   `eta_seconds`, `bytes_per_second`, jeweils auch verschachtelt unter

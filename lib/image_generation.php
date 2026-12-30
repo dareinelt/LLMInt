@@ -298,6 +298,658 @@ function imageIntEnabled(): bool
 }
 
 /**
+ * Built-in image models of ImageInt, used as a fallback before the live model
+ * list of the active endpoint has been loaded.
+ *
+ * @return array<string,string> model id => display label
+ */
+function imageIntKnownModels(): array
+{
+    return [
+        'Qwen/Qwen-Image-2.1'       => 'Qwen-Image-2.1',
+        'Qwen/Qwen-Image-2.1-Turbo' => 'Qwen-Image-2.1-Turbo (8 Schritte, Q4, nur CUDA)',
+    ];
+}
+
+/**
+ * Globally selected image model. Empty means "the default of the active
+ * ImageInt endpoint". The setting applies to every user of this installation.
+ */
+function imageIntModel(): string
+{
+    return trim(getSetting('image_model', ''));
+}
+
+/** Human-readable label of an image model id. */
+function imageIntModelLabel(string $model): string
+{
+    $model = trim($model);
+    if ($model === '') {
+        return 'Automatisch (Standard des ImageInt-Servers)';
+    }
+    $known = imageIntKnownModels();
+    if (isset($known[$model])) {
+        return $known[$model];
+    }
+    $parts = explode('/', $model);
+    return (string) end($parts);
+}
+
+/**
+ * Available models parsed from the ImageInt `/v1/models` body.
+ *
+ * The body is the shape the gateway returns:
+ *   {"image":{"active":"…","available":[{"id":"…","label":"…", …}]}, …}
+ * Older endpoints without the catalog fall back to the served component model.
+ *
+ * @param array<string,mixed> $modelsBody Decoded `/v1/models` response body.
+ * @return array<int,array<string,mixed>>
+ */
+function imageIntAvailableModels(array $modelsBody): array
+{
+    $image = $modelsBody['image'] ?? null;
+    if (!is_array($image)) {
+        $image = [];
+    }
+
+    $result = [];
+    $available = $image['available'] ?? null;
+    if (is_array($available)) {
+        foreach ($available as $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
+            $id = trim((string) ($entry['id'] ?? ''));
+            if ($id === '') {
+                continue;
+            }
+            $label = trim((string) ($entry['label'] ?? ''));
+            $result[] = [
+                'id'          => $id,
+                'label'       => $label !== '' ? $label : imageIntModelLabel($id),
+                'description' => trim((string) ($entry['description'] ?? '')),
+                'steps'       => isset($entry['steps']) && is_numeric($entry['steps'])
+                    ? (int) $entry['steps'] : null,
+                'quant'       => trim((string) ($entry['quant'] ?? '')),
+                'default'     => !empty($entry['default']),
+                'active'      => !empty($entry['active']),
+            ];
+        }
+    }
+
+    if ($result === []) {
+        $component = $modelsBody['models']['image'] ?? null;
+        if (is_array($component)) {
+            $id = trim((string) ($component['model'] ?? ''));
+            if ($id !== '') {
+                $result[] = [
+                    'id'          => $id,
+                    'label'       => imageIntModelLabel($id),
+                    'description' => '',
+                    'steps'       => null,
+                    'quant'       => '',
+                    'default'     => true,
+                    'active'      => true,
+                ];
+            }
+        }
+    }
+
+    return $result;
+}
+
+/**
+ * Ask ImageInt to switch its active model (POST /v1/models/select).
+ *
+ * The image server unloads the current pipeline and loads the new checkpoint
+ * in the background, so this returns quickly with `loading` = true while the
+ * download/load runs. The selection is global – every user of LLMInt uses it.
+ *
+ * @return array{ok:bool,http:int,error:string,message:string,loading:bool,
+ *               state:string,model:string}
+ */
+function imageIntSelectModel(string $model, ?string $url = null, ?string $token = null): array
+{
+    $base   = $url === null ? imageIntUrl() : rtrim(trim($url), '/');
+    $secret = $token === null ? imageIntToken() : trim($token);
+
+    $result = [
+        'ok'      => false,
+        'http'    => 0,
+        'error'   => '',
+        'message' => '',
+        'loading' => false,
+        'state'   => '',
+        'model'   => $model,
+    ];
+    if ($base === '') {
+        $result['error']   = 'not_configured';
+        $result['message'] = 'Es ist kein Bild-Endpunkt konfiguriert.';
+        return $result;
+    }
+
+    $response = imageIntHttpCall($base . '/v1/models/select', [
+        'method'  => 'POST',
+        'json'    => ['model' => $model],
+        'timeout' => 60,
+        'token'   => $secret,
+    ]);
+
+    $data = is_array($response['data']) ? $response['data'] : [];
+    $result['http']    = $response['http'];
+    $result['error']   = $response['error'];
+    $result['message'] = $response['message'];
+    $result['loading'] = $response['loading'];
+    $result['ok']      = $response['ok'];
+    $result['state']   = (string) ($data['state'] ?? '');
+    $result['model']   = trim((string) ($data['model'] ?? '')) ?: $model;
+    return $result;
+}
+
+/**
+ * Switch ImageInt back to its configured default model.
+ *
+ * Used when the admin clears the global model selection ("Automatisch"). The
+ * default is read from `GET /v1/models` (`image.default`).
+ *
+ * @return array{ok:bool,http:int,error:string,message:string,loading:bool,
+ *               state:string,model:string}
+ */
+function imageIntResetModel(?string $url = null, ?string $token = null): array
+{
+    $models = imageIntModels($url, $token);
+    $body   = is_array($models['models']) ? $models['models'] : [];
+    $image  = is_array($body['image'] ?? null) ? $body['image'] : [];
+    $default = trim((string) ($image['default'] ?? ($image['configured'] ?? '')));
+    if ($default === '') {
+        return [
+            'ok'      => true,
+            'http'    => (int) ($models['http'] ?? 0),
+            'error'   => '',
+            'message' => '',
+            'loading' => false,
+            'state'   => '',
+            'model'   => '',
+        ];
+    }
+    return imageIntSelectModel($default, $url, $token);
+}
+
+// ── Benchmark ────────────────────────────────────────────────────────────────
+
+/**
+ * Fixed defaults of the image benchmark.
+ *
+ * A benchmark run must be comparable across machines: same prompt, same
+ * canvas, same seed, same sampling steps, enhancer off. Defaults are the
+ * documented reference values; callers may override runs/size/seed/steps.
+ *
+ * @return array{prompt:string,size:string,seed:int,steps:int,runs:int,warmup:int,enhance:bool,model:string}
+ */
+function imageIntBenchmarkDefaults(): array
+{
+    return [
+        'prompt'  => 'A red panda sitting in fresh snow, soft overcast daylight, '
+            . 'detailed fur, photorealistic, 35mm photograph',
+        'size'    => '1024x1024',
+        'seed'    => 42,
+        'steps'   => 0, // 0 = model default (40 base / 8 Turbo)
+        'runs'    => 3,
+        'warmup'  => 1,
+        'enhance' => false,
+        'model'   => '',
+    ];
+}
+
+/**
+ * Basic statistics (min, max, mean, median, sample standard deviation) of a
+ * numeric series, used for the per-image benchmark times.
+ *
+ * @param array<int|float|string> $values
+ * @return array{count:int,min:?float,max:?float,mean:?float,median:?float,stdev:?float}
+ */
+function imageIntBenchmarkStats(array $values): array
+{
+    $numbers = [];
+    foreach ($values as $value) {
+        if (is_numeric($value)) {
+            $numbers[] = (float) $value;
+        }
+    }
+    $count = count($numbers);
+    if ($count === 0) {
+        return ['count' => 0, 'min' => null, 'max' => null, 'mean' => null, 'median' => null, 'stdev' => null];
+    }
+
+    sort($numbers, SORT_NUMERIC);
+    $mean = array_sum($numbers) / $count;
+    if ($count % 2 === 1) {
+        $median = $numbers[intdiv($count, 2)];
+    } else {
+        $median = ($numbers[intdiv($count, 2) - 1] + $numbers[intdiv($count, 2)]) / 2.0;
+    }
+    $variance = 0.0;
+    foreach ($numbers as $number) {
+        $variance += ($number - $mean) ** 2;
+    }
+    $stdev = $count > 1 ? sqrt($variance / ($count - 1)) : 0.0;
+
+    return [
+        'count'  => $count,
+        'min'    => round($numbers[0], 1),
+        'max'    => round($numbers[$count - 1], 1),
+        'mean'   => round($mean, 1),
+        'median' => round($median, 1),
+        'stdev'  => round($stdev, 1),
+    ];
+}
+
+/**
+ * Run one measured image generation and return its timings.
+ *
+ * The job is submitted asynchronously (`wait: false`) and polled quickly
+ * (500 ms) so the wall clock is not distorted by the 15 s chat poll interval.
+ * `generation_ms` prefers the image server's own `timings.render_ms` (the pure
+ * diffusion render) and falls back to the job's total time.
+ *
+ * @param array<string,mixed> $payload Request body for POST /v1/images/generations.
+ * @return array<string,mixed>
+ */
+function imageIntBenchmarkRun(array $payload, string $base, string $token, int $deadline): array
+{
+    $startedAt = microtime(true);
+    $response = imageIntHttpCall($base . '/v1/images/generations', [
+        'method'  => 'POST',
+        'json'    => $payload,
+        'timeout' => min(120, max(30, imageIntSyncTimeout())),
+        'token'   => $token,
+    ]);
+
+    if (!$response['ok']) {
+        return [
+            'ok'          => false,
+            'loading'     => $response['loading'],
+            'retry_after' => $response['retry_after'],
+            'error'       => $response['error'] !== '' ? $response['error'] : 'http_' . $response['http'],
+            'message'     => $response['message'],
+        ];
+    }
+
+    $job = is_array($response['data']) ? $response['data'] : [];
+    $statusUrl = (string) ($job['status_url'] ?? '');
+
+    while (true) {
+        $status = (string) ($job['status'] ?? '');
+        if ($status === 'done' || $status === 'error') {
+            break;
+        }
+        if ($statusUrl === '') {
+            if (isset($job['b64_json']) || isset($job['image_url'])) {
+                $job['status'] = 'done';
+                break;
+            }
+            $job['status'] = 'error';
+            $job['error'] = 'bad_response';
+            $job['message'] = 'ImageInt hat für den Benchmark-Auftrag keine status_url geliefert.';
+            break;
+        }
+        if (microtime(true) >= $deadline) {
+            return [
+                'ok'          => false,
+                'loading'     => false,
+                'retry_after' => 0,
+                'error'       => 'timeout',
+                'message'     => 'Der Benchmark-Auftrag hat die Zeitgrenze überschritten.',
+            ];
+        }
+
+        usleep(500000);
+        $poll = imageIntHttpCall($statusUrl, ['timeout' => 30, 'token' => $token]);
+        if (!$poll['ok']) {
+            if ($poll['loading'] || $poll['error'] === 'unreachable' || $poll['error'] === 'timeout') {
+                continue;
+            }
+            return [
+                'ok'          => false,
+                'loading'     => false,
+                'retry_after' => 0,
+                'error'       => $poll['error'] !== '' ? $poll['error'] : 'http_' . $poll['http'],
+                'message'     => $poll['message'],
+            ];
+        }
+        $data = is_array($poll['data']) ? $poll['data'] : [];
+        $job = array_merge($job, $data);
+        $job['status_url'] = $statusUrl;
+    }
+
+    $wallMs = (int) round((microtime(true) - $startedAt) * 1000);
+    if ((string) ($job['status'] ?? '') !== 'done') {
+        return [
+            'ok'          => false,
+            'loading'     => false,
+            'retry_after' => 0,
+            'error'       => (string) ($job['error'] ?? 'image_error'),
+            'message'     => (string) ($job['message'] ?? 'Die Benchmark-Generierung ist fehlgeschlagen.'),
+        ];
+    }
+
+    $timings = is_array($job['timings'] ?? null) ? $job['timings'] : [];
+    $renderMs = isset($timings['render_ms']) ? (int) $timings['render_ms'] : null;
+    $totalMs = isset($timings['total_ms']) ? (int) $timings['total_ms'] : $wallMs;
+    $generationMs = ($renderMs !== null && $renderMs > 0) ? $renderMs : $totalMs;
+
+    return [
+        'ok'                 => true,
+        'job_id'             => (string) ($job['job_id'] ?? ''),
+        'seed'               => isset($job['seed']) ? (int) $job['seed'] : null,
+        'width'              => isset($job['width']) ? (int) $job['width'] : null,
+        'height'             => isset($job['height']) ? (int) $job['height'] : null,
+        'model'              => (string) ($job['model'] ?? ''),
+        'render_ms'          => $renderMs,
+        'total_ms'           => $totalMs,
+        'wall_ms'            => $wallMs,
+        'generation_ms'      => $generationMs,
+        'generation_seconds' => round($generationMs / 1000, 3),
+        'image_bytes'        => isset($job['image_bytes']) ? (int) $job['image_bytes'] : null,
+    ];
+}
+
+/**
+ * Reproducible image-generation benchmark against the active ImageInt endpoint.
+ *
+ * The benchmark uses a fixed prompt, canvas, seed and step count, disables the
+ * prompt enhancer by default and discards warm-up runs. It reports the
+ * generation time per image (from the job timings) plus min/max/mean/median/
+ * standard deviation and records the hardware/model metadata so results from
+ * different machines can be compared.
+ *
+ * @param array<string,mixed> $options prompt,size,seed,steps,runs,warmup,enhance,model
+ * @return array<string,mixed>
+ */
+function imageIntBenchmark(array $options = []): array
+{
+    $defaults = imageIntBenchmarkDefaults();
+    $base = imageIntUrl();
+    if ($base === '') {
+        return [
+            'ok'      => false,
+            'error'   => 'not_configured',
+            'message' => 'Es ist kein Bild-Endpunkt konfiguriert.',
+        ];
+    }
+    $token = imageIntToken();
+
+    $prompt = trim((string) ($options['prompt'] ?? ''));
+    if ($prompt === '') {
+        $prompt = $defaults['prompt'];
+    }
+    $size = trim((string) ($options['size'] ?? ''));
+    if ($size === '') {
+        $size = $defaults['size'];
+    }
+    $seed = max(0, min(2147483647, isset($options['seed']) ? (int) $options['seed'] : $defaults['seed']));
+    $steps = max(0, min(200, isset($options['steps']) ? (int) $options['steps'] : 0));
+    $runs = max(1, min(10, isset($options['runs']) ? (int) $options['runs'] : $defaults['runs']));
+    $warmup = max(0, min(3, isset($options['warmup']) ? (int) $options['warmup'] : $defaults['warmup']));
+    $enhance = !empty($options['enhance']);
+    $model = trim((string) ($options['model'] ?? ''));
+    if ($model === '') {
+        $model = imageIntModel();
+    }
+
+    $ready = imageIntReady($base, $token, ['timeout' => 20]);
+    if (!$ready['ok']) {
+        return [
+            'ok'          => false,
+            'loading'     => $ready['loading'],
+            'busy'        => $ready['busy'],
+            'retry_after' => $ready['retry_after'],
+            'error'       => $ready['error'] !== '' ? $ready['error'] : ($ready['loading'] ? 'service_loading' : 'not_ready'),
+            'message'     => $ready['message'],
+        ];
+    }
+
+    $configResponse = imageIntHttpCall($base . '/v1/config', ['timeout' => 15, 'token' => $token]);
+    $configData = is_array($configResponse['data']) ? $configResponse['data'] : [];
+    $hostInfo = is_array($configData['host'] ?? null) ? $configData['host'] : [];
+    $healthResponse = imageIntHttpCall($base . '/v1/health?fresh=1', ['timeout' => 15, 'token' => $token]);
+    $healthData = is_array($healthResponse['data']) ? $healthResponse['data'] : [];
+    $rawImage = is_array($healthData['components']['image'] ?? null)
+        ? $healthData['components']['image'] : [];
+    $parsedImage = imageIntParseComponents($healthData)['image'] ?? [];
+
+    $loadedModel = trim((string) ($rawImage['model'] ?? $parsedImage['model'] ?? ''));
+    if ($loadedModel === '') {
+        $loadedModel = trim((string) ($configData['image']['active_model'] ?? ($configData['image']['model'] ?? '')));
+    }
+
+    if ($model !== '' && $loadedModel !== '' && $model !== $loadedModel) {
+        $selection = imageIntSelectModel($model, $base, $token);
+        if (!$selection['ok'] && !$selection['loading']) {
+            return [
+                'ok'      => false,
+                'error'   => $selection['error'] !== '' ? $selection['error'] : 'model_switch_failed',
+                'message' => $selection['message'],
+            ];
+        }
+        return [
+            'ok'          => false,
+            'loading'     => true,
+            'retry_after' => 15,
+            'error'       => 'service_loading',
+            'message'     => 'Das Bildmodell ' . imageIntModelLabel($model)
+                . ' wird geladen – bitte den Benchmark danach erneut starten.',
+        ];
+    }
+
+    $effectiveModel = $loadedModel !== '' ? $loadedModel : $model;
+    if ($steps === 0) {
+        $modelsList = $configData['image']['models'] ?? [];
+        if (is_array($modelsList)) {
+            foreach ($modelsList as $entry) {
+                if (is_array($entry) && (string) ($entry['id'] ?? '') === $effectiveModel) {
+                    if (isset($entry['steps']) && (int) $entry['steps'] > 0) {
+                        $steps = (int) $entry['steps'];
+                    }
+                    break;
+                }
+            }
+        }
+        if ($steps === 0 && isset($configData['image']['steps'])) {
+            $steps = max(0, (int) $configData['image']['steps']);
+        }
+    }
+
+    $payload = [
+        'prompt'        => $prompt,
+        'size'          => $size,
+        'seed'          => $seed,
+        'enhance'       => $enhance,
+        'wait'          => false,
+        'include_image' => false,
+    ];
+    if ($model !== '') {
+        $payload['model'] = $model;
+    }
+    if ($steps > 0) {
+        $payload['steps'] = $steps;
+    }
+
+    $startedAt = microtime(true);
+    $warmupRun = null;
+    for ($index = 0; $index < $warmup; $index++) {
+        $result = imageIntBenchmarkRun($payload, $base, $token, time() + imageIntTimeout());
+        if (!$result['ok']) {
+            return [
+                'ok'          => false,
+                'loading'     => !empty($result['loading']),
+                'retry_after' => (int) ($result['retry_after'] ?? 0),
+                'error'       => (string) ($result['error'] ?? 'benchmark_error'),
+                'message'     => (string) ($result['message'] ?? 'Der Aufwärmlauf ist fehlgeschlagen.'),
+            ];
+        }
+        $warmupRun = $result;
+    }
+
+    $measured = [];
+    for ($run = 1; $run <= $runs; $run++) {
+        $result = imageIntBenchmarkRun($payload, $base, $token, time() + imageIntTimeout());
+        if (!$result['ok']) {
+            return [
+                'ok'          => false,
+                'loading'     => !empty($result['loading']),
+                'retry_after' => (int) ($result['retry_after'] ?? 0),
+                'error'       => (string) ($result['error'] ?? 'benchmark_error'),
+                'message'     => (string) ($result['message'] ?? 'Die Benchmark-Generierung ist fehlgeschlagen.'),
+                'runs'        => $measured,
+            ];
+        }
+        $result['run'] = $run;
+        $measured[] = $result;
+    }
+
+    $generationMs = array_map(static fn(array $r): int => (int) $r['generation_ms'], $measured);
+    $generationSec = array_map(static fn(array $r): float => (float) $r['generation_seconds'], $measured);
+    $totalMs = array_map(static fn(array $r): int => (int) $r['total_ms'], $measured);
+    $wallMs = array_map(static fn(array $r): int => (int) $r['wall_ms'], $measured);
+
+    $hardwareHost = [];
+    foreach (['cores', 'cpu_model', 'memory_gb', 'avx2', 'avx512', 'architecture', 'virtualization'] as $key) {
+        if (array_key_exists($key, $hostInfo)) {
+            $hardwareHost[$key] = $hostInfo[$key];
+        }
+    }
+    $hardwareImage = [
+        'model'       => $effectiveModel,
+        'state'       => (string) ($rawImage['state'] ?? $parsedImage['state'] ?? ''),
+        'quant'       => (string) ($rawImage['quant'] ?? $configData['image']['quant'] ?? ''),
+        'device'      => (string) ($rawImage['device'] ?? ''),
+        'dtype'       => (string) ($rawImage['dtype'] ?? ''),
+        'engine'      => (string) ($rawImage['engine'] ?? ''),
+        'cuda_gpu'    => !empty($rawImage['cuda_gpu']),
+        'cpu_offload' => !empty($rawImage['cpu_offload']),
+    ];
+    foreach (['gpu_name', 'gpu_memory_gb'] as $key) {
+        if (isset($rawImage[$key]) && $rawImage[$key] !== '') {
+            $hardwareImage[$key] = $rawImage[$key];
+        }
+    }
+
+    $finishedAt = microtime(true);
+    return [
+        'ok'        => true,
+        'benchmark' => [
+            'version'          => '1',
+            'started_at'       => gmdate('Y-m-d\TH:i:s\Z', (int) $startedAt),
+            'finished_at'      => gmdate('Y-m-d\TH:i:s\Z', (int) $finishedAt),
+            'duration_seconds' => round($finishedAt - $startedAt, 2),
+            'endpoint'         => $base,
+            'parameters'       => [
+                'prompt'  => $prompt,
+                'size'    => $size,
+                'seed'    => $seed,
+                'steps'   => $steps,
+                'enhance' => $enhance,
+                'runs'    => $runs,
+                'warmup'  => $warmup,
+                'model'   => $effectiveModel,
+            ],
+            'hardware'         => [
+                'host'  => $hardwareHost,
+                'image' => $hardwareImage,
+            ],
+            'runs'             => $measured,
+            'warmup_run'       => $warmupRun,
+            'summary'          => [
+                'count'              => count($measured),
+                'generation_ms'      => imageIntBenchmarkStats($generationMs),
+                'generation_seconds' => imageIntBenchmarkStats($generationSec),
+                'total_ms'           => imageIntBenchmarkStats($totalMs),
+                'wall_ms'            => imageIntBenchmarkStats($wallMs),
+            ],
+        ],
+    ];
+}
+
+/**
+ * Human-readable one-block summary of an imageIntBenchmark() result, used by
+ * the CLI endpoint and logs.
+ */
+function imageIntBenchmarkSummaryText(array $result): string
+{
+    if (empty($result['ok'])) {
+        $message = trim((string) ($result['message'] ?? ''));
+        return 'Benchmark fehlgeschlagen: ' . ($message !== '' ? $message : 'Unbekannter Fehler');
+    }
+    $benchmark = is_array($result['benchmark'] ?? null) ? $result['benchmark'] : [];
+    $params = is_array($benchmark['parameters'] ?? null) ? $benchmark['parameters'] : [];
+    $hardware = is_array($benchmark['hardware'] ?? null) ? $benchmark['hardware'] : [];
+    $host = is_array($hardware['host'] ?? null) ? $hardware['host'] : [];
+    $image = is_array($hardware['image'] ?? null) ? $hardware['image'] : [];
+
+    $lines = [];
+    $lines[] = 'ImageInt-Benchmark ' . ($benchmark['version'] ?? '1');
+    $lines[] = 'Endpunkt: ' . ($benchmark['endpoint'] ?? '');
+    $lines[] = 'Modell: ' . ($params['model'] ?? '')
+        . ' · Quant: ' . ($image['quant'] ?? '?')
+        . ' · Gerät: ' . ($image['device'] ?? '?')
+        . ' · dtype: ' . ($image['dtype'] ?? '?')
+        . ' · CUDA-GPU: ' . (!empty($image['cuda_gpu']) ? 'ja' : 'nein')
+        . ' · CPU-Offload: ' . (!empty($image['cpu_offload']) ? 'an' : 'aus');
+    if (!empty($image['gpu_name'])) {
+        $lines[] = 'GPU: ' . $image['gpu_name']
+            . (isset($image['gpu_memory_gb']) ? ' (' . $image['gpu_memory_gb'] . ' GB)' : '');
+    }
+    $lines[] = 'Host: ' . ($host['cpu_model'] ?? '?') . ' · ' . ($host['cores'] ?? '?') . ' Kerne · '
+        . ($host['memory_gb'] ?? '?') . ' GB RAM · AVX2: ' . (!empty($host['avx2']) ? 'ja' : 'nein')
+        . ' · AVX-512: ' . (!empty($host['avx512']) ? 'ja' : 'nein');
+    $lines[] = 'Parameter: ' . ($params['size'] ?? '?')
+        . ' · Seed ' . ($params['seed'] ?? '?')
+        . ' · ' . ($params['steps'] ?? '?') . ' Schritte'
+        . ' · Enhancer: ' . (!empty($params['enhance']) ? 'an' : 'aus')
+        . ' · Durchläufe: ' . ($params['runs'] ?? '?')
+        . ' (+' . ($params['warmup'] ?? 0) . ' Aufwärmlauf verworfen)';
+    $lines[] = '';
+
+    foreach (($benchmark['runs'] ?? []) as $run) {
+        if (!is_array($run)) {
+            continue;
+        }
+        $lines[] = sprintf(
+            'Durchlauf %d: %.3f s/Bild (Render %s ms, gesamt %s ms, Wand %s ms, Bild %s Bytes)',
+            (int) ($run['run'] ?? 0),
+            (float) ($run['generation_seconds'] ?? 0),
+            isset($run['render_ms']) && $run['render_ms'] !== null ? (string) (int) $run['render_ms'] : '–',
+            (string) ($run['total_ms'] ?? '–'),
+            (string) ($run['wall_ms'] ?? '–'),
+            (string) ($run['image_bytes'] ?? '–')
+        );
+    }
+
+    $summary = is_array($benchmark['summary'] ?? null) ? $benchmark['summary'] : [];
+    $seconds = is_array($summary['generation_seconds'] ?? null) ? $summary['generation_seconds'] : [];
+    $millis = is_array($summary['generation_ms'] ?? null) ? $summary['generation_ms'] : [];
+    $lines[] = '';
+    $lines[] = sprintf(
+        'Ergebnis (%d Durchläufe): Median %.3f s/Bild · Mittel %.3f s · Min %.3f s · Max %.3f s · Stdabw %.3f s',
+        (int) ($summary['count'] ?? 0),
+        (float) ($seconds['median'] ?? 0),
+        (float) ($seconds['mean'] ?? 0),
+        (float) ($seconds['min'] ?? 0),
+        (float) ($seconds['max'] ?? 0),
+        (float) ($seconds['stdev'] ?? 0)
+    );
+    $lines[] = sprintf(
+        'Millisekunden: Median %.1f ms · Mittel %.1f ms · Min %.1f ms · Max %.1f ms',
+        (float) ($millis['median'] ?? 0),
+        (float) ($millis['mean'] ?? 0),
+        (float) ($millis['min'] ?? 0),
+        (float) ($millis['max'] ?? 0)
+    );
+    return implode("\n", $lines);
+}
+
+/**
  * Whether the chat should offer the `generate_image` tool.
  *
  * Deliberately configuration-only (no network call) so the chat page renders
@@ -1613,9 +2265,38 @@ function imageIntGenerate(array $args, int $userId = 0, string $sessionId = ''):
         ];
     }
 
+    // The globally selected model is sent with every job. If the endpoint is
+    // still serving another checkpoint, start the switch and report a waiting
+    // state instead of letting the first render run into the loading window.
+    $selectedModel = imageIntModel();
+    if ($selectedModel !== '') {
+        $loadedModel = trim((string) ($ready['components']['image']['model'] ?? ''));
+        if ($loadedModel !== '' && $loadedModel !== $selectedModel) {
+            $selection = imageIntSelectModel($selectedModel, $base, $token);
+            if (!$selection['ok'] && !$selection['loading']) {
+                return [
+                    'error'   => $selection['error'] !== '' ? $selection['error'] : 'image_error',
+                    'message' => $selection['message'] !== ''
+                        ? $selection['message']
+                        : 'Das Bildmodell konnte nicht umgeschaltet werden.',
+                ];
+            }
+            return [
+                'status'      => 'loading',
+                'loading'     => true,
+                'retry_after' => 15,
+                'message'     => 'Das Bildmodell ' . imageIntModelLabel($selectedModel)
+                    . ' wird geladen, einen Moment bitte.',
+            ];
+        }
+    }
+
     // 2. Create the job. `wait: false` makes ImageInt answer 202 immediately
     //    instead of holding the PHP request open for the whole render.
     $payload = ['prompt' => $prompt, 'wait' => false];
+    if ($selectedModel !== '') {
+        $payload['model'] = $selectedModel;
+    }
     $negative = trim((string) ($args['negative_prompt'] ?? ''));
     if ($negative !== '') {
         $payload['negative_prompt'] = $negative;

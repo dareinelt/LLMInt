@@ -616,18 +616,24 @@ SPEECHINT_URL=http://speech-host:8080 docker compose -f docker-compose.yml -f do
 
 ### Bildgenerierung (ImageInt)
 
-Bilder erzeugt der separate Dienst [ImageInt](https://github.com/dareinelt/ImageInt): ein Prompt-Enhancer und ein Renderer auf Basis von **Qwen-Image-2.1**, hinter einem gemeinsamen HTTP-Service. LLMInt startet keine Bildmodelle selbst, sondern präsentiert dem laufenden Text-LLM das Tool `generate_image` und schickt den Bildwunsch per HTTP an einen ImageInt-Endpunkt. Ist kein Endpunkt konfiguriert oder erreichbar, bleibt der Chat vollständig nutzbar – nur das Tool fehlt dann im Angebot.
+Bilder erzeugt der separate Dienst [ImageInt](https://github.com/dareinelt/ImageInt): ein Prompt-Enhancer und ein Renderer auf Basis von **Qwen-Image-2.1** (bzw. **Qwen-Image-2.1-Turbo** auf Hosts mit erkannter CUDA-GPU), hinter einem gemeinsamen HTTP-Service. LLMInt startet keine Bildmodelle selbst, sondern präsentiert dem laufenden Text-LLM das Tool `generate_image` und schickt den Bildwunsch per HTTP an einen ImageInt-Endpunkt. Ist kein Endpunkt konfiguriert oder erreichbar, bleibt der Chat vollständig nutzbar – nur das Tool fehlt dann im Angebot.
+
+Das aktive Bildmodell wird **zentral im Adminbereich für alle Nutzer** gewählt. Die Auswahl (`image_model`) wird sofort per `POST /v1/models/select` an ImageInt übermittelt und zusätzlich mit jedem Bildauftrag gesendet. **Qwen-Image-2.1-Turbo** läuft mit 8 gespeicherten Denoising-Schritten, Q4 (int4) für DiT und Text-Encoder und automatischem CPU-Offloading für ein 8-GB-VRAM-Budget; ImageInt bietet es nur an, wenn der Bildserver eine CUDA-GPU erkennt. Auf einem reinen CPU-Host bleibt es ausgeblendet.
 
 ImageInt ersetzt die früheren Integrationen **AUTOMATIC1111** und **ComfyUI**. Das Tool heißt weiterhin `generate_image`; `generate_image_comfy` ist entfallen. Die Admin-Karten der alten Integrationen sind nur noch ausgeblendet, ihre Tabellen und Einstellungen bleiben erhalten.
 
 #### Ablauf
 
 1. **Erkennung:** Der Systemprompt enthält die Auslöse-Formulierungen aus `image_prompt_trigger_text` (Standard: „Generiere ein Bild …", „Erstelle eine Grafik …", „Zeige mir ein Bild von …"). Genauso wichtig ist die Gegenregel aus `image_prompt_anti_trigger_text`: eine Frage *über* Bilder („Wie funktioniert Bildgenerierung?") darf das Tool nicht auslösen. Beide Texte sind in der Admin-Karte editierbar, damit sie ohne Deployment erweitert werden können.
-2. **Aufruf:** `api/chat.php` schickt `POST /v1/images/generations` mit `prompt`, optional `negative_prompt` und `size` (z. B. `16:9`, `1:1`, `4:3`) – und immer mit `wait: false`. Der Dienst antwortet sofort mit **202** und einer `job_id`; ein PHP-Request bleibt damit nicht minutenlang offen.
+2. **Aufruf:** `api/chat.php` schickt `POST /v1/images/generations` mit `prompt`, dem global gewählten `model` (falls gesetzt), optional `negative_prompt` und `size` (z. B. `16:9`, `1:1`, `4:3`) – und immer mit `wait: false`. Der Dienst antwortet sofort mit **202** und einer `job_id`; ein PHP-Request bleibt damit nicht minutenlang offen.
 3. **Warten:** LLMInt pollt `status_url`, solange der Auftrag `queued` oder `running` ist, und zeigt den Fortschritt anhand von `stage` (`queued` → `enhancing` → `rendering` → `done`). Nur ein kurzes Fenster (`imageIntInlineWait()`, höchstens 25 s) wird direkt im Chat-Request abgewartet; danach gibt der Request den Auftrag an den Browser zurück, der über `api/image_status.php` weiterpollt. So bleibt der Chat schnell und kein Browser oder Reverse-Proxy läuft in einen Timeout, während ImageInt weiterrechnet.
 4. **Ergebnis:** Ist der Auftrag `done`, lädt LLMInt das PNG über `image_url` herunter und legt es in `image_output/` ab. Im Chat erscheint es als Markdown-Bild.
 
 Die `image_url` aus dem Job-Dokument zeigt auf den ImageInt-Host, den ein Browser in der Regel nicht erreichen kann. LLMInt spiegelt das PNG deshalb lokal und verwendet für Chat und Mail die lokale Adresse.
+
+#### Benchmark
+
+Die Admin-Karte **Bildgenerierung** und `api/image_benchmark.php` (auch per CLI: `php api/image_benchmark.php --runs=3 --format=text`) führen einen **reproduzierbaren** Benchmark aus: fester Prompt, feste Leinwand (Standard 1024×1024), fester Seed (42), feste Schrittweite (Modellstandard), Enhancer aus, Aufwärmläufe werden verworfen. Ausgegeben werden die Generierungszeit **pro Bild** (Render-Zeit aus den Job-Timings), Median/Mittel/Min/Max/Standardabweichung sowie Hardware- und Modell-Metadaten (CPU-Modell, Kerne, RAM, AVX2/AVX-512, GPU/VRAM, Gerät, dtype, Quantisierung, CPU-Offloading). Damit lassen sich Läufe auf CPU- und CUDA-Hosts vergleichen.
 
 #### Lade-Feedback
 
@@ -673,7 +679,7 @@ Der Deep-Link hat die Form `index.php?session=<session_id>&job=<job_id>`. `index
 
 #### Administration
 
-Die Seite **Verwaltung → 🖼️ Bildgenerierung** (`admin/image.php`) bündelt Aktivierung, aktiven Endpunkt, die Zustimmungs- und Mailtexte, die Basis-URL für die Links sowie Auslöse- und Gegenregel. Darunter lassen sich die Image-Endpunkte verwalten; der Verbindungstest fragt `/v1/ready` ab und zeigt bei Erfolg zusätzlich die beiden Modellserver und die Dimensionierung des Hosts.
+Die Seite **Verwaltung → 🖼️ Bildgenerierung** (`admin/image.php`) bündelt Aktivierung, aktiven Endpunkt, das **für alle Nutzer gültige Bildmodell**, die Zustimmungs- und Mailtexte, die Basis-URL für die Links sowie Auslöse- und Gegenregel. Die Modellliste wird beim Laden vom aktiven Endpunkt (`GET /v1/models`) übernommen; Qwen-Image-2.1-Turbo erscheint dort nur, wenn der ImageInt-Host eine CUDA-GPU meldet. Darunter lassen sich die Image-Endpunkte verwalten; der Verbindungstest fragt `/v1/ready` ab und zeigt bei Erfolg zusätzlich die beiden Modellserver und die Dimensionierung des Hosts.
 
 ![Karte „Bildgenerierung" im Adminbereich](docs/images/bildgenerierung-admin.png)
 
@@ -683,6 +689,7 @@ Die Tabelle `image_endpoints` speichert `alias`, `base_url`, `token`, `timeout`,
 |---|---|
 | `image_generation_enabled` | stellt das Tool `generate_image` bereit |
 | `image_endpoint_id` | fest gewählter Endpunkt (`0` = erster aktiver) |
+| `image_model` | global gewähltes Bildmodell für alle Nutzer (`''` = Standard des ImageInt-Servers, z. B. `Qwen/Qwen-Image-2.1-Turbo`) |
 | `image_notify_enabled` | blendet die Zustimmungsfrage ein |
 | `image_notify_consent_text` | Text der Rückfrage |
 | `image_notify_email_subject`, `image_notify_email_body` | Betreff und Text der Mail |
@@ -696,7 +703,9 @@ Die rechenintensiven Bestandteile wurden in das Projekt [ImageInt](https://githu
 | Aufruf in LLMInt | Endpunkt in ImageInt |
 |---|---|
 | Verbindungstest und Lade-Feedback | `GET /v1/ready`, `GET /v1/health`, `GET /v1/models` |
-| Auftrag starten | `POST /v1/images/generations` (mit `wait: false`) |
+| Bildmodell global wählen | `POST /v1/models/select` |
+| Benchmark | `GET /v1/config`, `GET /v1/health`, `POST /v1/images/generations` (feste Parameter, Enhancer aus) |
+| Auftrag starten | `POST /v1/images/generations` (mit `wait: false` und gewähltem `model`) |
 | Auftrag verfolgen | `GET /v1/jobs/{job_id}` |
 | Bild abholen | `GET /v1/jobs/{job_id}/image` bzw. `GET /v1/images/{job_id}` |
 
