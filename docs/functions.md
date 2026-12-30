@@ -157,7 +157,7 @@ Systemprompt, der dem Text-LLM das Werkzeug `generate_image` erklärt. Der Diens
 ist zustandslos; jeder Auftrag wird über `job_id` und `status_url` verfolgt.
 Details zur Pipeline in [`architecture.md`](architecture.md#132-bildgenerierungs-pipeline).
 
-**Konstanten:** `IMAGE_INT_TIMEOUT_DEFAULT` (1800 s – Obergrenze eines Rendervorgangs
+**Konstanten:** `IMAGE_INT_TIMEOUT_DEFAULT` (7200 s – Obergrenze eines Rendervorgangs
 inkl. Polling), `IMAGE_INT_SYNC_TIMEOUT_DEFAULT` (120 s – Obergrenze der abgeleiteten
 Zeitfenster, **nicht** die Blockierzeit einer Chat-Anfrage),
 `IMAGE_INT_INLINE_WAIT_DEFAULT` (25 s – Fenster, in dem eine Chat-Anfrage den Auftrag
@@ -175,7 +175,7 @@ PNG-Cache).
 | `imageIntActiveEndpoint` | `imageIntActiveEndpoint(): ?array` | Der wirksame Endpunkt: der gewählte, sonst der erste aktive (`enabled = 1`). |
 | `imageIntUrl` | `imageIntUrl(): string` | Basis-URL; Reihenfolge `IMAGEINT_URL` → Endpunktzeile → leer. |
 | `imageIntToken` | `imageIntToken(): string` | Zugangstoken; Reihenfolge `IMAGEINT_TOKEN` → Endpunktzeile → leer. Wird als `X-Auth-Token` gesendet. |
-| `imageIntTimeout` | `imageIntTimeout(): int` | Obergrenze eines Rendervorgangs in Sekunden; `IMAGEINT_TIMEOUT` → Endpunktzeile → 1800. |
+| `imageIntTimeout` | `imageIntTimeout(): int` | Obergrenze eines Rendervorgangs in Sekunden; `IMAGEINT_TIMEOUT` → Endpunktzeile → 7200. |
 | `imageIntSyncTimeout` | `imageIntSyncTimeout(): int` | Obergrenze für die abgeleiteten Zeitfenster; `IMAGEINT_SYNC_TIMEOUT` → 120, nie größer als `imageIntTimeout()`. Sagt **nicht**, wie lange eine Chat-Anfrage blockiert – das ist `imageIntInlineWait()`. |
 | `imageIntInlineWait` | `imageIntInlineWait(): int` | Fenster in Sekunden, das `imageIntGenerate()` einen frischen Auftrag noch selbst abpollt; höchstens `IMAGE_INT_INLINE_WAIT_DEFAULT` (25) und nie größer als `imageIntSyncTimeout()`. Danach übernimmt das Browser-Polling. |
 | `imageIntCreateTimeout` | `imageIntCreateTimeout(): int` | Zeitlimit des auftragserzeugenden `POST /v1/images/generations`, geklemmt auf 20–45 s (ImageInt prüft seine Modellserver und antwortet dann `202`). |

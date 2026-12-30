@@ -380,7 +380,7 @@ Endpoints live in the `image_endpoints` table (`alias`, `base_url`, `token`, `ti
 precedence over the active row (`imageIntUrl()`/`imageIntUrlSource()`). Tokens are shown
 masked (`imageIntMaskToken()`) and never logged.
 
-**Four timeouts, do not confuse them:** `IMAGEINT_TIMEOUT` (default 1800 s) is the
+**Four timeouts, do not confuse them:** `IMAGEINT_TIMEOUT` (default 7200 s) is the
 ceiling of the whole render including polling; `IMAGEINT_SYNC_TIMEOUT` (default 120 s)
 does **not** say how long a chat request blocks – it only bounds the two derived values
 below; `imageIntCreateTimeout()` (20–45 s) is the timeout of the job-creating POST,

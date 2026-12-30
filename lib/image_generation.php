@@ -37,8 +37,12 @@ require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/reverse_proxy.php';
 require_once __DIR__ . '/mailer.php';
 
-/** Default ceiling of the whole image operation, in seconds. */
-const IMAGE_INT_TIMEOUT_DEFAULT = 1800;
+/**
+ * Default ceiling of the whole image operation, in seconds. A full 2K render
+ * on a CPU host takes roughly 35 minutes, so this matches ImageInt's
+ * IMAGEINT_IMAGE_TIMEOUT default of 7200 s.
+ */
+const IMAGE_INT_TIMEOUT_DEFAULT = 7200;
 
 /** Default ceiling of the sync window (IMAGEINT_SYNC_TIMEOUT), in seconds. */
 const IMAGE_INT_SYNC_TIMEOUT_DEFAULT = 120;
@@ -162,9 +166,10 @@ function imageIntToken(): string
 /**
  * Ceiling of the whole image operation including job polling, in seconds.
  *
- * ImageInt renders on a CPU, so this is minutes and not seconds: 1800 s by
- * default. The value is deliberately *not* the timeout of a single HTTP call –
- * imageIntHttpCall() clamps its own per-request timeouts well below that.
+ * ImageInt renders on a CPU, so a full 2K canvas takes roughly 35 minutes:
+ * 7200 s by default. The value is deliberately *not* the timeout of a single
+ * HTTP call – imageIntHttpCall() clamps its own per-request timeouts well
+ * below that.
  */
 function imageIntTimeout(): int
 {
