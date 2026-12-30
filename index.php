@@ -628,6 +628,204 @@ $csrfToken = $_SESSION['csrf_token'];
             border-radius: 10px;
         }
 
+        /* Bildauftrag läuft: stilisierte Staffelei, auf deren Leinwand ein
+           kleines Landschaftsbild gemalt wird. Reines SVG + CSS-Animationen
+           (kein Canvas-Timer), damit die Animation beim erneuten Rendern des
+           Statusblocks nicht neu startet. */
+        .image-painting {
+            width: min(320px, 100%);
+            margin: 2px 0 8px;
+        }
+
+        .image-painting-svg {
+            display: block;
+            width: 100%;
+            height: auto;
+        }
+
+        .image-painting .ip-shadow { fill: rgba(0, 0, 0, .32); }
+        .image-painting .ip-easel-leg-back { fill: none; stroke: #6d4f35; stroke-width: 7; stroke-linecap: round; }
+        .image-painting .ip-easel-leg { fill: none; stroke: #8a6442; stroke-width: 8; stroke-linecap: round; }
+        .image-painting .ip-canvas-edge { fill: #cdbda6; }
+        .image-painting .ip-canvas-face { fill: #f8f2e7; }
+        .image-painting .ip-canvas-inner { fill: none; stroke: rgba(90, 70, 45, .14); stroke-width: 2; }
+        .image-painting .ip-tray { fill: #9c7149; }
+        .image-painting .ip-tray-edge { fill: #7d5a3a; opacity: .6; }
+        .image-painting .ip-clamp { fill: #b08356; }
+        .image-painting .ip-clamp-knob { fill: var(--accent); }
+
+        .image-painting .ip-art { animation: ip-art-fade 10s linear infinite; }
+        .image-painting .ip-stroke {
+            fill: none;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            stroke-dasharray: 1;
+            stroke-dashoffset: 0;
+        }
+        .image-painting .ip-stroke-sky { stroke: #7dd3fc; stroke-width: 13; animation: ip-draw-sky 10s linear infinite; }
+        .image-painting .ip-stroke-sunset { stroke: #f9a8d4; stroke-width: 12; animation: ip-draw-sunset 10s linear infinite; }
+        .image-painting .ip-stroke-hill { stroke: #34d399; stroke-width: 20; animation: ip-draw-hill 10s linear infinite; }
+        .image-painting .ip-stroke-ground { stroke: #10b981; stroke-width: 9; animation: ip-draw-ground 10s linear infinite; }
+
+        .image-painting .ip-sun-disc { fill: #fbbf24; }
+        .image-painting .ip-sun-ray { fill: none; stroke: #fbbf24; stroke-width: 3; stroke-linecap: round; }
+        .image-painting .ip-sun {
+            transform-box: fill-box;
+            transform-origin: center;
+            animation: ip-sun-pop 10s ease-out infinite;
+        }
+
+        .image-painting .ip-flower-1 { fill: #f472b6; }
+        .image-painting .ip-flower-2 { fill: #fbbf24; }
+        .image-painting .ip-flower-3 { fill: #fb7185; }
+        .image-painting .ip-bird { fill: none; stroke: #475569; stroke-width: 2.4; stroke-linecap: round; }
+        .image-painting .ip-details > * {
+            transform-box: fill-box;
+            transform-origin: center;
+            animation: ip-details-pop 10s ease-out infinite;
+        }
+
+        .image-painting .ip-sheen {
+            fill: rgba(255, 255, 255, .65);
+            opacity: 0;
+            transform-box: fill-box;
+            transform-origin: 0 0;
+            animation: ip-sheen 10s linear infinite;
+        }
+
+        .image-painting .ip-brush-bristles { fill: #e7b56b; }
+        .image-painting .ip-brush-tip { fill: #f472b6; }
+        .image-painting .ip-brush-ferrule { fill: #cbd5e1; stroke: #94a3b8; stroke-width: 1.2; stroke-linejoin: round; }
+        .image-painting .ip-brush-handle { fill: var(--accent); }
+        .image-painting .ip-brush-shine { fill: none; stroke: rgba(255, 255, 255, .4); stroke-width: 2.4; stroke-linecap: round; }
+        .image-painting .ip-brush { opacity: 0; animation: ip-brush 10s linear infinite; }
+
+        .image-painting .ip-star { fill: #fde68a; }
+        .image-painting .ip-star-alt { fill: #c4b5fd; }
+        .image-painting .ip-sparkle {
+            opacity: 0;
+            transform-box: fill-box;
+            transform-origin: center;
+            animation: ip-twinkle 10s ease-in-out infinite;
+        }
+        .image-painting .ip-sparkle-alt { animation-name: ip-twinkle-b; }
+
+        @keyframes ip-art-fade {
+            0%, 88%   { opacity: 1; }
+            95%, 100% { opacity: 0; }
+        }
+
+        @keyframes ip-draw-sky {
+            0%, 1.5% { stroke-dashoffset: 1; opacity: 0; }
+            2.2%     { stroke-dashoffset: 1; opacity: 1; }
+            14.5%    { stroke-dashoffset: 0; opacity: 1; }
+            100%     { stroke-dashoffset: 0; opacity: 1; }
+        }
+
+        @keyframes ip-draw-sunset {
+            0%, 16.5% { stroke-dashoffset: 1; opacity: 0; }
+            17.2%     { stroke-dashoffset: 1; opacity: 1; }
+            28.8%     { stroke-dashoffset: 0; opacity: 1; }
+            100%      { stroke-dashoffset: 0; opacity: 1; }
+        }
+
+        @keyframes ip-sun-pop {
+            0%, 30.5% { transform: scale(0); opacity: 0; }
+            32.5%     { transform: scale(.45); opacity: 1; }
+            37.5%     { transform: scale(1.12); opacity: 1; }
+            41%       { transform: scale(1); opacity: 1; }
+            100%      { transform: scale(1); opacity: 1; }
+        }
+
+        @keyframes ip-draw-hill {
+            0%, 42%  { stroke-dashoffset: 1; opacity: 0; }
+            42.8%    { stroke-dashoffset: 1; opacity: 1; }
+            57.2%    { stroke-dashoffset: 0; opacity: 1; }
+            100%     { stroke-dashoffset: 0; opacity: 1; }
+        }
+
+        @keyframes ip-draw-ground {
+            0%, 58.5% { stroke-dashoffset: 1; opacity: 0; }
+            59.3%     { stroke-dashoffset: 1; opacity: 1; }
+            66.8%     { stroke-dashoffset: 0; opacity: 1; }
+            100%      { stroke-dashoffset: 0; opacity: 1; }
+        }
+
+        @keyframes ip-details-pop {
+            0%, 68.5% { transform: scale(0); opacity: 0; }
+            71.5%     { transform: scale(1.15); opacity: 1; }
+            75%, 100% { transform: scale(1); opacity: 1; }
+        }
+
+        @keyframes ip-sheen {
+            0%, 74%   { transform: translateX(0) skewX(-20deg); opacity: 0; }
+            77%       { transform: translateX(12px) skewX(-20deg); opacity: .42; }
+            87%       { transform: translateX(140px) skewX(-20deg); opacity: 0; }
+            100%      { transform: translateX(140px) skewX(-20deg); opacity: 0; }
+        }
+
+        @keyframes ip-brush {
+            0%, 1.2%  { transform: translate(84px, 46px); opacity: 0; }
+            2.6%      { transform: translate(88px, 63px); opacity: 1; }
+            14.4%     { transform: translate(248px, 61px); opacity: 1; }
+            15.6%     { transform: translate(252px, 54px); opacity: 0; }
+            16.6%     { transform: translate(86px, 82px); opacity: 0; }
+            18%       { transform: translate(90px, 89px); opacity: 1; }
+            28.6%     { transform: translate(248px, 87px); opacity: 1; }
+            30%       { transform: translate(252px, 80px); opacity: 0; }
+            31%       { transform: translate(198px, 52px); opacity: 0; }
+            33%       { transform: translate(204px, 60px); opacity: 1; }
+            36.5%     { transform: translate(230px, 68px); opacity: 1; }
+            40%       { transform: translate(210px, 82px); opacity: 1; }
+            41.5%     { transform: translate(196px, 70px); opacity: 0; }
+            42.5%     { transform: translate(86px, 142px); opacity: 0; }
+            44.5%     { transform: translate(90px, 146px); opacity: 1; }
+            49%       { transform: translate(130px, 128px); opacity: 1; }
+            52%       { transform: translate(152px, 139px); opacity: 1; }
+            55%       { transform: translate(214px, 127px); opacity: 1; }
+            57.5%     { transform: translate(250px, 149px); opacity: 1; }
+            58.6%     { transform: translate(252px, 144px); opacity: 0; }
+            59.8%     { transform: translate(94px, 152px); opacity: 0; }
+            61%       { transform: translate(96px, 154px); opacity: 1; }
+            64%       { transform: translate(180px, 152px); opacity: 1; }
+            66.5%     { transform: translate(250px, 155px); opacity: 1; }
+            67.5%     { transform: translate(252px, 150px); opacity: 0; }
+            68.5%     { transform: translate(108px, 132px); opacity: 0; }
+            70%       { transform: translate(112px, 138px); opacity: 1; }
+            72%       { transform: translate(130px, 146px); opacity: 1; }
+            74%       { transform: translate(148px, 140px); opacity: 1; }
+            79%       { transform: translate(220px, 66px); opacity: 1; }
+            84%, 100% { transform: translate(280px, 30px); opacity: 0; }
+        }
+
+        @keyframes ip-twinkle {
+            0%, 72%   { transform: scale(.2); opacity: 0; }
+            78%       { transform: scale(1.05); opacity: 1; }
+            84%       { transform: scale(.7); opacity: .3; }
+            90%       { transform: scale(1); opacity: 1; }
+            96%, 100% { transform: scale(.2); opacity: 0; }
+        }
+
+        @keyframes ip-twinkle-b {
+            0%, 75%   { transform: scale(.2); opacity: 0; }
+            81%       { transform: scale(.9); opacity: .9; }
+            86%       { transform: scale(.6); opacity: .25; }
+            92%       { transform: scale(1.05); opacity: 1; }
+            98%, 100% { transform: scale(.2); opacity: 0; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .image-painting .ip-art,
+            .image-painting .ip-stroke,
+            .image-painting .ip-sun,
+            .image-painting .ip-details > *,
+            .image-painting .ip-sheen,
+            .image-painting .ip-sparkle,
+            .image-painting .ip-brush {
+                animation: none;
+            }
+        }
+
         .message.intelligence-upgrade {
             justify-content: flex-start;
             padding-top: 0;
@@ -4601,6 +4799,64 @@ $csrfToken = $_SESSION['csrf_token'];
      */
     const watchedImageJobs = new Map();
 
+    /** SVG der stilisierten Leinwand, die während der Bildgenerierung bemalt
+     *  wird. Die CSS-Animationen malen nacheinander Himmel, Sonne, Hügel und
+     *  Details; der Pinsel folgt den Strichen. Keine externen Assets, keine
+     *  Timer – ein laufender Auftrag rendert diesen Block nur einmal. */
+    function imagePaintingMarkup() {
+        return '<div class="image-painting" aria-hidden="true">'
+            + '<svg class="image-painting-svg" viewBox="0 0 340 212" xmlns="http://www.w3.org/2000/svg" focusable="false">'
+            + '<ellipse class="ip-shadow" cx="170" cy="201" rx="104" ry="6"/>'
+            + '<path class="ip-easel-leg-back" d="M170 176 L170 200"/>'
+            + '<path class="ip-easel-leg" d="M98 176 L64 200"/>'
+            + '<path class="ip-easel-leg" d="M242 176 L276 200"/>'
+            + '<rect class="ip-canvas-edge" x="66" y="24" width="208" height="148" rx="6"/>'
+            + '<rect class="ip-canvas-face" x="74" y="32" width="192" height="132" rx="3"/>'
+            + '<rect class="ip-canvas-inner" x="75.5" y="33.5" width="189" height="129" rx="2.5"/>'
+            + '<g class="ip-art">'
+            + '<path class="ip-stroke ip-stroke-sky" pathLength="1" d="M90 62 C114 52 140 66 168 57 S222 52 250 60"/>'
+            + '<path class="ip-stroke ip-stroke-sunset" pathLength="1" d="M90 88 C118 78 148 94 176 84 S228 80 250 86"/>'
+            + '<g class="ip-sun">'
+            + '<circle class="ip-sun-disc" cx="218" cy="68" r="14"/>'
+            + '<path class="ip-sun-ray" d="M218 50 L218 45"/>'
+            + '<path class="ip-sun-ray" d="M230.7 55.3 L234.3 51.7"/>'
+            + '<path class="ip-sun-ray" d="M236 68 L241 68"/>'
+            + '<path class="ip-sun-ray" d="M230.7 80.7 L234.3 84.3"/>'
+            + '<path class="ip-sun-ray" d="M218 86 L218 91"/>'
+            + '<path class="ip-sun-ray" d="M205.3 80.7 L201.7 84.3"/>'
+            + '<path class="ip-sun-ray" d="M200 68 L195 68"/>'
+            + '<path class="ip-sun-ray" d="M205.3 55.3 L201.7 51.7"/>'
+            + '</g>'
+            + '<path class="ip-stroke ip-stroke-hill" pathLength="1" d="M88 146 C108 120 130 126 150 138 C170 150 190 122 214 128 C232 132 246 144 254 150"/>'
+            + '<path class="ip-stroke ip-stroke-ground" pathLength="1" d="M96 154 C122 147 150 158 180 151 S230 148 250 155"/>'
+            + '<g class="ip-details">'
+            + '<circle class="ip-flower-1" cx="112" cy="138" r="4"/>'
+            + '<circle class="ip-flower-2" cx="130" cy="146" r="3.5"/>'
+            + '<circle class="ip-flower-3" cx="148" cy="140" r="4"/>'
+            + '<path class="ip-bird" d="M120 76 q5 -6 10 0 q5 -6 10 0"/>'
+            + '<path class="ip-bird" d="M148 70 q4 -5 8 0 q4 -5 8 0"/>'
+            + '</g>'
+            + '<rect class="ip-sheen" x="118" y="36" width="18" height="124"/>'
+            + '</g>'
+            + '<rect class="ip-tray" x="54" y="166" width="232" height="11" rx="5"/>'
+            + '<rect class="ip-tray-edge" x="60" y="174" width="220" height="3" rx="1.5"/>'
+            + '<rect class="ip-clamp" x="154" y="14" width="32" height="16" rx="4"/>'
+            + '<circle class="ip-clamp-knob" cx="170" cy="10" r="6"/>'
+            + '<g class="ip-brush">'
+            + '<path class="ip-brush-bristles" d="M0 0 L18 -18 L26 -10 C18 -5 8 0 0 0 Z"/>'
+            + '<path class="ip-brush-tip" d="M0 0 C3 -5 7 -9 11 -13 L15 -9 C10 -5 5 -1 0 0 Z"/>'
+            + '<path class="ip-brush-ferrule" d="M17 -19 L27 -29 L34 -22 L24 -12 Z"/>'
+            + '<path class="ip-brush-handle" d="M26 -28 L58 -60 Q63 -65 67 -61 Q71 -57 66 -52 L34 -21 Z"/>'
+            + '<path class="ip-brush-shine" d="M35 -38 L59 -62"/>'
+            + '</g>'
+            + '<g class="ip-sparkle"><path class="ip-star" transform="translate(50 42) scale(.9)" d="M0 -9 Q1.2 -1.2 9 0 Q1.2 1.2 0 9 Q-1.2 1.2 -9 0 Q-1.2 -1.2 0 -9 Z"/></g>'
+            + '<g class="ip-sparkle ip-sparkle-alt"><path class="ip-star ip-star-alt" transform="translate(292 78) scale(1.05)" d="M0 -9 Q1.2 -1.2 9 0 Q1.2 1.2 0 9 Q-1.2 1.2 -9 0 Q-1.2 -1.2 0 -9 Z"/></g>'
+            + '<g class="ip-sparkle"><path class="ip-star" transform="translate(288 148) scale(.7)" d="M0 -9 Q1.2 -1.2 9 0 Q1.2 1.2 0 9 Q-1.2 1.2 -9 0 Q-1.2 -1.2 0 -9 Z"/></g>'
+            + '<g class="ip-sparkle ip-sparkle-alt"><path class="ip-star ip-star-alt" transform="translate(46 130) scale(.8)" d="M0 -9 Q1.2 -1.2 9 0 Q1.2 1.2 0 9 Q-1.2 1.2 -9 0 Q-1.2 -1.2 0 -9 Z"/></g>'
+            + '</svg>'
+            + '</div>';
+    }
+
     function ensureImageJobBlock(jobId, state) {
         let wrapper = chatArea.querySelector('[data-image-job="' + jobId + '"]');
         if (wrapper) return wrapper;
@@ -4648,25 +4904,43 @@ $csrfToken = $_SESSION['csrf_token'];
             return wrapper;
         }
 
-        let html = '<div class="image-job-status">'
-            + escapeHtmlContent(job.message || 'Das Bild wird erzeugt …')
-            + '</div>';
+        // Der Statusblock wird bei jeder Statusabfrage neu aufgebaut. Die
+        // Leinwand-Animation bleibt dabei stehen, damit sie nicht bei jedem
+        // Poll von vorn beginnt; nur Status, Hinweise und Buttons wechseln.
+        let statusEl = bubble.querySelector('.image-job-status');
+        if (!statusEl) {
+            bubble.innerHTML = '<div class="image-job-stage"></div>'
+                + '<div class="image-job-status"></div>'
+                + '<div class="image-job-notes"></div>';
+            statusEl = bubble.querySelector('.image-job-status');
+        }
+        const stage = bubble.querySelector('.image-job-stage');
+        const notes = bubble.querySelector('.image-job-notes');
+        const running = !(job.failed || job.expired);
+        if (running && !stage.firstChild) {
+            stage.innerHTML = imagePaintingMarkup();
+        } else if (!running && stage.firstChild) {
+            stage.innerHTML = '';
+        }
 
+        statusEl.textContent = job.message || 'Das Bild wird erzeugt …';
+
+        let html = '';
         if (job.failed || job.expired) {
-            html += '<div class="image-job-note">Für diesen Auftrag wird keine '
+            html = '<div class="image-job-note">Für diesen Auftrag wird keine '
                 + 'Benachrichtigungsmail mehr versendet.</div>';
         } else if (state.declined) {
-            html += '<div class="image-job-note">Alles klar – Du bleibst hier. '
+            html = '<div class="image-job-note">Alles klar – Du bleibst hier. '
                 + 'Das Bild erscheint automatisch in diesem Chat, sobald es fertig ist.</div>';
         } else if (state.notify && state.notify.enabled) {
             if (state.notify.requested) {
-                html += '<div class="image-job-note">'
+                html = '<div class="image-job-note">'
                     + escapeHtmlContent(state.confirmation
                         || ('Wir benachrichtigen Dich unter ' + (state.notify.email || 'Deiner Adresse')
                             + ', sobald das Bild fertig ist.'))
                     + '</div>';
             } else {
-                html += '<div class="image-job-consent">'
+                html = '<div class="image-job-consent">'
                     + escapeHtmlContent(state.notify.consent_text || '')
                     + '</div>'
                     + '<div class="image-job-actions">'
@@ -4677,7 +4951,7 @@ $csrfToken = $_SESSION['csrf_token'];
         } else if (state.notify && !state.notify.enabled) {
             // Ohne Adresse im Profil gibt es nichts zu fragen. Das wird
             // erklärt, statt die Zustimmungsfrage stillschweigend wegzulassen.
-            html += '<div class="image-job-note">'
+            html = '<div class="image-job-note">'
                 + (state.notify.reason === 'no_email'
                     ? 'Für eine Benachrichtigung per E-Mail fehlt eine Adresse in Deinem Profil. '
                         + 'Das Bild erscheint so oder so automatisch in diesem Chat.'
@@ -4686,11 +4960,11 @@ $csrfToken = $_SESSION['csrf_token'];
                 + '</div>';
         }
 
-        bubble.innerHTML = html;
+        notes.innerHTML = html;
 
-        const yes = bubble.querySelector('.image-job-yes');
+        const yes = notes.querySelector('.image-job-yes');
         if (yes) yes.addEventListener('click', () => requestImageNotification(state));
-        const no = bubble.querySelector('.image-job-no');
+        const no = notes.querySelector('.image-job-no');
         if (no) no.addEventListener('click', () => {
             state.declined = true;
             renderImageJobBlock(state);
