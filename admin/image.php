@@ -57,9 +57,10 @@ admin_help_text('image-benchmark', 'Bildgenerierungs-Benchmark',
     . 'Ausgegeben werden die Generierungszeit <strong>pro Bild</strong> (aus den Render-Zeiten des '
     . 'Bildservers), Median/Mittel/Min/Max/Standardabweichung sowie Modell-, Quantisierungs- und '
     . 'Hardware-Metadaten (CPU, RAM, AVX2/AVX-512, GPU/VRAM, Gerät, dtype). '
-    . 'Ein CPU-Lauf über mehrere Bilder kann einige Minuten dauern. '
+    . 'Standard sind 512×512, 2 Durchläufe und 1 Aufwärmlauf; auf einer CPU dauert '
+    . 'ein Durchlauf bei 512×512 etwa eineinhalb Minuten. '
     . 'Derselbe Benchmark lässt sich auch per CLI starten: '
-    . '<code>php api/image_benchmark.php --runs=3 --format=text</code>.');
+    . '<code>php api/image_benchmark.php --format=text</code>.');
 
 admin_help_text('image-notify-enabled', 'E-Mail-Benachrichtigung anbieten',
     'Blendet im Chat nach einem laufenden Auftrag die Zustimmungsfrage ein. Erst nach einem „Ja" '
@@ -268,13 +269,13 @@ admin_help_text('image-ep-token', 'Auth-Token (X-Auth-Token)',
                 <div class="form-row" style="align-items:flex-end;gap:12px;flex-wrap:wrap">
                     <div class="form-group" style="min-width:110px">
                         <label for="image-benchmark-runs">Durchläufe</label>
-                        <input type="number" id="image-benchmark-runs" min="1" max="10" value="3">
+                        <input type="number" id="image-benchmark-runs" min="1" max="10" value="2">
                     </div>
                     <div class="form-group" style="min-width:150px">
                         <label for="image-benchmark-size">Bildgröße</label>
                         <select id="image-benchmark-size">
-                            <option value="512x512">512×512</option>
-                            <option value="1024x1024" selected>1024×1024</option>
+                            <option value="512x512" selected>512×512</option>
+                            <option value="1024x1024">1024×1024</option>
                             <option value="1536x1536">1536×1536</option>
                             <option value="2048x2048">2048×2048</option>
                         </select>
@@ -1186,8 +1187,8 @@ admin_help_text('image-ep-token', 'Auth-Token (X-Auth-Token)',
 
         const body = new URLSearchParams();
         body.set('csrf_token', csrfToken());
-        body.set('runs', runsIn ? runsIn.value : '3');
-        body.set('size', sizeIn ? sizeIn.value : '1024x1024');
+        body.set('runs', runsIn ? runsIn.value : '2');
+        body.set('size', sizeIn ? sizeIn.value : '512x512');
         body.set('warmup', warmIn ? warmIn.value : '1');
         body.set('steps', stepsIn ? stepsIn.value : '0');
 

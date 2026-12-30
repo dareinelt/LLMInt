@@ -633,7 +633,7 @@ Die `image_url` aus dem Job-Dokument zeigt auf den ImageInt-Host, den ein Browse
 
 #### Benchmark
 
-Die Admin-Karte **Bildgenerierung** und `api/image_benchmark.php` (auch per CLI: `php api/image_benchmark.php --runs=3 --format=text`) führen einen **reproduzierbaren** Benchmark aus: fester Prompt, feste Leinwand (Standard 1024×1024), fester Seed (42), feste Schrittweite (Modellstandard), Enhancer aus, Aufwärmläufe werden verworfen. Ausgegeben werden die Generierungszeit **pro Bild** (Render-Zeit aus den Job-Timings), Median/Mittel/Min/Max/Standardabweichung sowie Hardware- und Modell-Metadaten (CPU-Modell, Kerne, RAM, AVX2/AVX-512, GPU/VRAM, Gerät, dtype, Quantisierung, CPU-Offloading). Damit lassen sich Läufe auf CPU- und CUDA-Hosts vergleichen.
+Die Admin-Karte **Bildgenerierung** und `api/image_benchmark.php` (auch per CLI: `php api/image_benchmark.php --format=text`) führen einen **reproduzierbaren** Benchmark aus: fester Prompt, feste Leinwand (Standard 512×512), fester Seed (42), feste Schrittweite (Modellstandard), Enhancer aus, 2 Durchläufe und 1 Aufwärmlauf, der verworfen wird. Ausgegeben werden die Generierungszeit **pro Bild** (Render-Zeit aus den Job-Timings), Median/Mittel/Min/Max/Standardabweichung sowie Hardware- und Modell-Metadaten (CPU-Modell, Kerne, RAM, AVX2/AVX-512, GPU/VRAM, Gerät, dtype, Quantisierung, CPU-Offloading). Damit lassen sich Läufe auf CPU- und CUDA-Hosts vergleichen.
 
 #### Lade-Feedback
 

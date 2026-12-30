@@ -597,13 +597,14 @@ test_case('imageIntBenchmarkStats() berechnet Median/Mittel/Stabw robust', funct
     assert_same(['count' => 0, 'min' => null, 'max' => null, 'mean' => null, 'median' => null, 'stdev' => null], imageIntBenchmarkStats([]));
 });
 
-test_case('imageIntBenchmarkDefaults() sind feste reproduzierbare Werte', function (): void {
+test_case('imageIntBenchmarkDefaults() sind feste, schnelle reproduzierbare Werte', function (): void {
     $defaults = imageIntBenchmarkDefaults();
     assert_same(42, $defaults['seed']);
-    assert_same('1024x1024', $defaults['size']);
+    assert_same('512x512', $defaults['size']);
     assert_same(false, $defaults['enhance']);
     assert_true($defaults['steps'] === 0);
-    assert_true($defaults['runs'] >= 1);
+    assert_same(2, $defaults['runs']);
+    assert_same(1, $defaults['warmup']);
 });
 
 test_case('imageIntBenchmarkSummaryText() gibt die Zeit pro Bild aus', function (): void {

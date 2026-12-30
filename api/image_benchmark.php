@@ -8,8 +8,8 @@ declare(strict_types=1);
  *
  *  - Admin UI: POST from the "Bildgenerierung" page (session + CSRF), answers
  *    JSON with per-image generation times, statistics and hardware metadata.
- *  - CLI (e.g. in a container): `php api/image_benchmark.php --runs=3
- *    --size=1024x1024 --format=text`. Uses IMAGEINT_URL / IMAGEINT_TOKEN from
+ *  - CLI (e.g. in a container): `php api/image_benchmark.php --runs=2
+ *    --size=512x512 --format=text`. Uses IMAGEINT_URL / IMAGEINT_TOKEN from
  *    the environment and needs no database when --model is provided.
  *
  * The benchmark uses a fixed prompt, canvas, seed and steps, disables the
@@ -20,8 +20,8 @@ declare(strict_types=1);
  * Web parameters (POST):
  *   runs (1-10), warmup (0-3), size, seed, steps, model, prompt, enhance
  *
- * CLI options:
- *   --runs=3 --warmup=1 --size=1024x1024 --seed=42 --steps=0
+ * CLI options (defaults from imageIntBenchmarkDefaults()):
+ *   --runs=2 --warmup=1 --size=512x512 --seed=42 --steps=0
  *   --model=Qwen/Qwen-Image-2.1-Turbo --prompt="…" --enhance=0
  *   --format=text|json
  */
@@ -62,6 +62,8 @@ if (!$isCli) {
 require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../lib/image_generation.php';
 
+$defaults = imageIntBenchmarkDefaults();
+
 if ($isCli) {
     $options = [];
     foreach (($_SERVER['argv'] ?? []) as $argument) {
@@ -70,11 +72,11 @@ if ($isCli) {
         }
     }
     $result = imageIntBenchmark([
-        'runs'    => (int) ($options['runs'] ?? 3),
-        'warmup'  => (int) ($options['warmup'] ?? 1),
-        'size'    => (string) ($options['size'] ?? ''),
-        'seed'    => (int) ($options['seed'] ?? 42),
-        'steps'   => (int) ($options['steps'] ?? 0),
+        'runs'    => (int) ($options['runs'] ?? $defaults['runs']),
+        'warmup'  => (int) ($options['warmup'] ?? $defaults['warmup']),
+        'size'    => (string) ($options['size'] ?? $defaults['size']),
+        'seed'    => (int) ($options['seed'] ?? $defaults['seed']),
+        'steps'   => (int) ($options['steps'] ?? $defaults['steps']),
         'model'   => (string) ($options['model'] ?? ''),
         'prompt'  => (string) ($options['prompt'] ?? ''),
         'enhance' => isset($options['enhance']) && (string) $options['enhance'] !== '0',
@@ -90,11 +92,11 @@ if ($isCli) {
 }
 
 $result = imageIntBenchmark([
-    'runs'    => (int) ($_POST['runs'] ?? 3),
-    'warmup'  => (int) ($_POST['warmup'] ?? 1),
-    'size'    => (string) ($_POST['size'] ?? ''),
-    'seed'    => (int) ($_POST['seed'] ?? 42),
-    'steps'   => (int) ($_POST['steps'] ?? 0),
+    'runs'    => (int) ($_POST['runs'] ?? $defaults['runs']),
+    'warmup'  => (int) ($_POST['warmup'] ?? $defaults['warmup']),
+    'size'    => (string) ($_POST['size'] ?? $defaults['size']),
+    'seed'    => (int) ($_POST['seed'] ?? $defaults['seed']),
+    'steps'   => (int) ($_POST['steps'] ?? $defaults['steps']),
     'model'   => (string) ($_POST['model'] ?? ''),
     'prompt'  => (string) ($_POST['prompt'] ?? ''),
     'enhance' => !empty($_POST['enhance']),

@@ -491,10 +491,10 @@ function imageIntBenchmarkDefaults(): array
     return [
         'prompt'  => 'A red panda sitting in fresh snow, soft overcast daylight, '
             . 'detailed fur, photorealistic, 35mm photograph',
-        'size'    => '1024x1024',
+        'size'    => '512x512',
         'seed'    => 42,
         'steps'   => 0, // 0 = model default (40 base / 8 Turbo)
-        'runs'    => 3,
+        'runs'    => 2,
         'warmup'  => 1,
         'enhance' => false,
         'model'   => '',
