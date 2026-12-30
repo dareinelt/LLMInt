@@ -461,6 +461,11 @@ Non-obvious constraints — change only with the surrounding comment:
   (`status = 'expired'`), never into a dead link.
 - The deep link (`index.php?session=…&job=…`) restores the session **only** if it belongs
   to the logged-in `user_id`; a foreign link must not open a foreign session.
+- While a job runs, the status block shows a stylized easel/canvas painting animation
+  (`.image-painting` in `index.php`, pure SVG + CSS, static under reduced motion).
+  `renderImageJobBlock()` runs on every status poll and therefore keeps the canvas node
+  in the DOM, updating only status text, notes and buttons — rebuilding `bubble.innerHTML`
+  would restart the animation on each poll.
 
 Trigger and anti-trigger formulations live in the settings (`image_prompt_trigger_text`,
 `image_prompt_anti_trigger_text`, defaults in `db.php`) and are assembled into the system
