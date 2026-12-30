@@ -21,9 +21,10 @@ require __DIR__ . '/partials/layout_head.php';
  * from admin/partials/help.php.
  */
 admin_help_text('image-intro', 'Bildgenerierung (ImageInt)',
-    'Bilder erzeugt der separate Dienst <strong>ImageInt</strong> (Qwen-Image-2.1, Prompt-Enhancer '
-    . 'und Renderer laufen dort in eigenen Modellservern). LLMInt schickt den Bildwunsch per HTTP '
-    . 'dorthin und präsentiert dem Text-LLM das Tool <code>generate_image</code>.<br>'
+    'Bilder erzeugt der separate Dienst <strong>ImageInt</strong> (Qwen-Image-2.1 bzw. '
+    . 'Qwen-Image-2.1-Turbo bei erkannter CUDA-GPU; Prompt-Enhancer und Renderer laufen dort in '
+    . 'eigenen Modellservern). LLMInt schickt den Bildwunsch per HTTP dorthin und präsentiert '
+    . 'dem Text-LLM das Tool <code>generate_image</code>.<br>'
     . 'ImageInt hat die früheren Integrationen AUTOMATIC1111 und ComfyUI abgelöst; deren '
     . 'Konfiguration bleibt in der Datenbank erhalten, wird aber nicht mehr angesprochen.<br>'
     . 'Eine Generierung dauert auf einer CPU <strong>mehrere Minuten</strong>. Auf Wunsch schickt '
@@ -36,6 +37,29 @@ admin_help_text('image-generation-enabled', 'Bildgenerierung aktiviert',
 admin_help_text('image-endpoint-select', 'Aktiver Image-Endpunkt',
     'Pro Bildauftrag wird genau ein Endpunkt angesprochen – der hier ausgewählte. Ohne Auswahl '
     . 'wird der erste aktive Endpunkt der Liste genutzt.');
+
+admin_help_text('image-model-select', 'Bildmodell (für alle Nutzer)',
+    'Legt das Modell fest, das ImageInt für <strong>alle Nutzer</strong> dieser Installation '
+    . 'verwendet. Die Auswahl wird sofort an den aktiven Endpunkt übermittelt und zusätzlich '
+    . 'mit jedem Bildauftrag gesendet.<br><br>'
+    . '<strong>Qwen-Image-2.1</strong> ist das Basismodell (40 Schritte, Quantisierung laut '
+    . '<code>IMAGEINT_IMAGE_QUANT</code>). <strong>Qwen-Image-2.1-Turbo</strong> zeichnet mit '
+    . 'dem gespeicherten 8-Schritt-Zeitplan und läuft in Q4 (int4) für DiT und Text-Encoder; '
+    . 'ImageInt bietet es nur auf einem Host mit erkannter CUDA-GPU an und aktiviert dort '
+    . 'automatisch CPU-Offloading für das 8-GB-VRAM-Budget.<br><br>'
+    . '„Automatisch" überlässt die Wahl dem Standard des ImageInt-Servers.');
+
+admin_help_text('image-benchmark', 'Bildgenerierungs-Benchmark',
+    'Führt einen <strong>reproduzierbaren</strong> Benchmark gegen den aktiven ImageInt-Endpunkt aus: '
+    . 'fester Prompt, feste Leinwand, fester Seed und feste Schrittweite, Prompt-Enhancer aus, '
+    . 'Aufwärmläufe werden verworfen. Damit sind Ergebnisse auf unterschiedlicher Hardware '
+    . 'vergleichbar.<br><br>'
+    . 'Ausgegeben werden die Generierungszeit <strong>pro Bild</strong> (aus den Render-Zeiten des '
+    . 'Bildservers), Median/Mittel/Min/Max/Standardabweichung sowie Modell-, Quantisierungs- und '
+    . 'Hardware-Metadaten (CPU, RAM, AVX2/AVX-512, GPU/VRAM, Gerät, dtype). '
+    . 'Ein CPU-Lauf über mehrere Bilder kann einige Minuten dauern. '
+    . 'Derselbe Benchmark lässt sich auch per CLI starten: '
+    . '<code>php api/image_benchmark.php --runs=3 --format=text</code>.');
 
 admin_help_text('image-notify-enabled', 'E-Mail-Benachrichtigung anbieten',
     'Blendet im Chat nach einem laufenden Auftrag die Zustimmungsfrage ein. Erst nach einem „Ja" '
@@ -200,6 +224,32 @@ admin_help_text('image-ep-token', 'Auth-Token (X-Auth-Token)',
                 </p>
             </div>
 
+            <div class="form-group">
+                <label for="image-model-select">Bildmodell (für alle Nutzer) <?php admin_help_button('image-model-select'); ?></label>
+                <select id="image-model-select" name="image_model">
+                    <option value="" <?= $imageModel === '' ? 'selected' : '' ?>>
+                        – Automatisch (Standard des ImageInt-Servers) –
+                    </option>
+                    <?php
+                    $imageModelOptions = imageIntKnownModels();
+                    if ($imageModel !== '' && !isset($imageModelOptions[$imageModel])) {
+                        $imageModelOptions[$imageModel] = imageIntModelLabel($imageModel);
+                    }
+                    foreach ($imageModelOptions as $modelId => $modelLabel): ?>
+                    <option value="<?= htmlspecialchars($modelId) ?>"
+                            <?= $imageModel === $modelId ? 'selected' : '' ?>>
+                        <?= htmlspecialchars($modelLabel) ?>
+                    </option>
+                    <?php endforeach; ?>
+                </select>
+                <p class="hint" id="image-model-hint">
+                    Wirkt für alle Nutzer. Qwen-Image-2.1-Turbo (8 Schritte, Q4, 8&nbsp;GB VRAM mit
+                    automatischem CPU-Offloading) steht nur auf einem ImageInt-Host mit erkannter
+                    CUDA-GPU zur Verfügung. Die Liste wird beim Laden der Seite vom aktiven
+                    Endpunkt aktualisiert.
+                </p>
+            </div>
+
             <div class="image-load-panel" id="image-load-panel"<?= $imageUrl === '' ? ' hidden' : '' ?>>
                 <div class="image-load-head">
                     <strong>⏬ Modell-Download</strong>
@@ -208,6 +258,43 @@ admin_help_text('image-ep-token', 'Auth-Token (X-Auth-Token)',
                 </div>
                 <div class="image-progress-list" id="image-load-components"></div>
                 <p class="hint" id="image-load-note" hidden></p>
+            </div>
+
+            <div class="image-load-panel" id="image-benchmark-panel"<?= $imageUrl === '' ? ' hidden' : '' ?>>
+                <div class="image-load-head">
+                    <strong>⏱ Benchmark <?php admin_help_button('image-benchmark'); ?></strong>
+                    <span class="hint">Reproduzierbar: fester Prompt, Seed und Größe, Enhancer aus, Aufwärmläufe verworfen.</span>
+                </div>
+                <div class="form-row" style="align-items:flex-end;gap:12px;flex-wrap:wrap">
+                    <div class="form-group" style="min-width:110px">
+                        <label for="image-benchmark-runs">Durchläufe</label>
+                        <input type="number" id="image-benchmark-runs" min="1" max="10" value="3">
+                    </div>
+                    <div class="form-group" style="min-width:150px">
+                        <label for="image-benchmark-size">Bildgröße</label>
+                        <select id="image-benchmark-size">
+                            <option value="512x512">512×512</option>
+                            <option value="1024x1024" selected>1024×1024</option>
+                            <option value="1536x1536">1536×1536</option>
+                            <option value="2048x2048">2048×2048</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="min-width:120px">
+                        <label for="image-benchmark-warmup">Aufwärmläufe</label>
+                        <input type="number" id="image-benchmark-warmup" min="0" max="3" value="1">
+                    </div>
+                    <div class="form-group" style="min-width:140px">
+                        <label for="image-benchmark-steps">Schritte (0 = Modellstandard)</label>
+                        <input type="number" id="image-benchmark-steps" min="0" max="200" value="0">
+                    </div>
+                </div>
+                <div class="action-row" style="align-items:center;gap:10px;flex-wrap:wrap">
+                    <button type="button" id="image-benchmark-btn" class="btn">▶ Benchmark starten</button>
+                    <span id="image-benchmark-result" style="font-size:.85rem"></span>
+                </div>
+                <div id="image-benchmark-output" class="hint" hidden
+                     style="margin-top:10px;padding:10px 12px;border:1px solid var(--border);
+                            border-radius:8px;background:var(--surface-alt)"></div>
             </div>
 
             <div class="form-group">
@@ -507,7 +594,7 @@ admin_help_text('image-ep-token', 'Auth-Token (X-Auth-Token)',
         return div.innerHTML;
     }
 
-    const COMPONENT_NAMES = { enhancer: 'Prompt-Enhancer', image: 'Bildmodell (Qwen-Image-2.1)' };
+    const COMPONENT_NAMES = { enhancer: 'Prompt-Enhancer', image: 'Bildmodell (Qwen-Image-2.1 / Turbo)' };
 
     function formatDuration(seconds) {
         const total = Math.max(0, Math.round(Number(seconds) || 0));
@@ -918,6 +1005,221 @@ admin_help_text('image-ep-token', 'Auth-Token (X-Auth-Token)',
             if (!document.hidden && panelTimer === null) { loadPanel(); }
         });
     }
+})();
+</script>
+
+<script>
+(function () {
+    'use strict';
+
+    const select = document.getElementById('image-model-select');
+    const hint   = document.getElementById('image-model-hint');
+    if (!select) { return; }
+
+    let refreshed = false;
+
+    async function refreshModelOptions() {
+        if (refreshed) { return; }
+        try {
+            const res = await fetch('../api/image_health.php?quiet=1&fresh=1', { cache: 'no-store' });
+            const data = await res.json();
+            const models = Array.isArray(data.image_models) ? data.image_models : [];
+            if (!models.length) { return; }
+            refreshed = true;
+
+            const current = select.value;
+            const existing = new Set();
+            select.innerHTML = '';
+
+            const auto = document.createElement('option');
+            auto.value = '';
+            auto.textContent = '– Automatisch (Standard des ImageInt-Servers) –';
+            select.appendChild(auto);
+
+            models.forEach(function (model) {
+                if (!model || !model.id) { return; }
+                existing.add(model.id);
+                const option = document.createElement('option');
+                option.value = model.id;
+                let label = model.label || model.id;
+                if (model.steps) { label += ' · ' + model.steps + ' Schritte'; }
+                if (model.quant) { label += ' · ' + String(model.quant).toUpperCase(); }
+                if (model.active) { label += ' (aktiv)'; }
+                option.textContent = label;
+                select.appendChild(option);
+            });
+
+            if (current && !existing.has(current)) {
+                const custom = document.createElement('option');
+                custom.value = current;
+                custom.textContent = current;
+                select.appendChild(custom);
+            }
+            select.value = current;
+
+            if (hint && data.image_active) {
+                hint.textContent = 'Aktuell auf dem Endpunkt geladen: ' + data.image_active
+                    + '. Die Auswahl gilt für alle Nutzer; Qwen-Image-2.1-Turbo steht nur auf '
+                    + 'einem Host mit erkannter CUDA-GPU zur Verfügung.';
+            }
+        } catch (e) {
+            // Keep the server-rendered fallback options when the probe fails.
+        }
+    }
+
+    refreshModelOptions();
+})();
+</script>
+
+<script>
+(function () {
+    'use strict';
+
+    const panel   = document.getElementById('image-benchmark-panel');
+    const button  = document.getElementById('image-benchmark-btn');
+    const result  = document.getElementById('image-benchmark-result');
+    const output  = document.getElementById('image-benchmark-output');
+    const runsIn  = document.getElementById('image-benchmark-runs');
+    const sizeIn  = document.getElementById('image-benchmark-size');
+    const warmIn  = document.getElementById('image-benchmark-warmup');
+    const stepsIn = document.getElementById('image-benchmark-steps');
+
+    if (!panel || !button) { return; }
+
+    function esc(text) {
+        const div = document.createElement('div');
+        div.textContent = text === null || text === undefined ? '' : String(text);
+        return div.innerHTML;
+    }
+
+    function number(value, digits) {
+        const n = Number(value);
+        if (!isFinite(n)) { return '–'; }
+        return n.toLocaleString('de-DE', {
+            minimumFractionDigits: digits,
+            maximumFractionDigits: digits
+        });
+    }
+
+    function csrfToken() {
+        const input = document.querySelector('#config-image input[name="csrf_token"]');
+        return input ? input.value : '';
+    }
+
+    function renderBenchmark(data) {
+        const bench = data.benchmark || {};
+        const params = bench.parameters || {};
+        const hardware = bench.hardware || {};
+        const host = hardware.host || {};
+        const image = hardware.image || {};
+        const summary = bench.summary || {};
+        const sec = summary.generation_seconds || {};
+        const ms = summary.generation_ms || {};
+
+        const hardwareParts = [];
+        if (host.cpu_model) { hardwareParts.push('CPU: ' + host.cpu_model); }
+        if (host.cores !== undefined) { hardwareParts.push(host.cores + ' Kerne'); }
+        if (host.memory_gb !== undefined && host.memory_gb !== null) { hardwareParts.push(host.memory_gb + ' GB RAM'); }
+        if (host.avx2 !== undefined) { hardwareParts.push('AVX2: ' + (host.avx2 ? 'ja' : 'nein')); }
+        if (host.avx512 !== undefined) { hardwareParts.push('AVX-512: ' + (host.avx512 ? 'ja' : 'nein')); }
+
+        const modelParts = [
+            'Modell: ' + (params.model || image.model || '?'),
+            'Quant: ' + (image.quant || '?'),
+            'Gerät: ' + (image.device || '?'),
+            'dtype: ' + (image.dtype || '?'),
+            'CUDA-GPU: ' + (image.cuda_gpu ? 'ja' : 'nein'),
+            'CPU-Offload: ' + (image.cpu_offload ? 'an' : 'aus')
+        ];
+        if (image.gpu_name) {
+            modelParts.push('GPU: ' + image.gpu_name
+                + (image.gpu_memory_gb ? ' (' + image.gpu_memory_gb + ' GB)' : ''));
+        }
+
+        let html = '<div><strong>Ergebnis:</strong> Median '
+            + esc(number(sec.median, 3)) + ' s/Bild · Mittel ' + esc(number(sec.mean, 3))
+            + ' s · Min ' + esc(number(sec.min, 3)) + ' s · Max ' + esc(number(sec.max, 3))
+            + ' s · Stdabw ' + esc(number(sec.stdev, 3)) + ' s (' + esc(summary.count || 0) + ' Durchläufe)</div>';
+        html += '<div><strong>Millisekunden:</strong> Median ' + esc(number(ms.median, 1))
+            + ' ms · Mittel ' + esc(number(ms.mean, 1)) + ' ms · Min ' + esc(number(ms.min, 1))
+            + ' ms · Max ' + esc(number(ms.max, 1)) + ' ms</div>';
+        html += '<div><strong>Parameter:</strong> ' + esc(params.size || '?')
+            + ' · Seed ' + esc(params.seed) + ' · ' + esc(params.steps) + ' Schritte'
+            + ' · Enhancer ' + (params.enhance ? 'an' : 'aus')
+            + ' · ' + esc(params.runs) + ' Durchläufe + ' + esc(params.warmup) + ' Aufwärmlauf</div>';
+        html += '<div><strong>Modell:</strong> ' + esc(modelParts.join(' · ')) + '</div>';
+        if (hardwareParts.length) {
+            html += '<div><strong>Hardware:</strong> ' + esc(hardwareParts.join(' · ')) + '</div>';
+        }
+
+        const runs = Array.isArray(bench.runs) ? bench.runs : [];
+        if (runs.length) {
+            html += '<table class="data-table" style="margin-top:10px">'
+                + '<thead><tr><th>#</th><th>Modell</th><th>Canvas</th><th>Seed</th>'
+                + '<th>Render</th><th>Gesamt</th><th>Wand</th><th>s/Bild</th><th>Bild</th></tr></thead><tbody>';
+            runs.forEach(function (run) {
+                const size = (run.width && run.height) ? run.width + '×' + run.height : '–';
+                html += '<tr>'
+                    + '<td>' + esc(run.run) + '</td>'
+                    + '<td style="font-size:.78rem">' + esc(run.model || params.model || '–') + '</td>'
+                    + '<td>' + esc(size) + '</td>'
+                    + '<td>' + esc(run.seed) + '</td>'
+                    + '<td>' + (run.render_ms === null || run.render_ms === undefined ? '–' : esc(number(run.render_ms, 0)) + ' ms') + '</td>'
+                    + '<td>' + esc(number(run.total_ms, 0)) + ' ms</td>'
+                    + '<td>' + esc(number(run.wall_ms, 0)) + ' ms</td>'
+                    + '<td><strong>' + esc(number(run.generation_seconds, 3)) + ' s</strong></td>'
+                    + '<td>' + (run.image_bytes ? esc(number(run.image_bytes / 1024, 0)) + ' KB' : '–') + '</td>'
+                    + '</tr>';
+            });
+            html += '</tbody></table>';
+        }
+        output.innerHTML = html;
+        output.hidden = false;
+    }
+
+    button.addEventListener('click', async function () {
+        button.disabled = true;
+        button.textContent = '⟳ Benchmark läuft …';
+        result.style.color = 'var(--text-muted)';
+        result.textContent = 'Benchmark wird ausgeführt – auf einer CPU kann das mehrere Minuten dauern …';
+        output.hidden = true;
+
+        const body = new URLSearchParams();
+        body.set('csrf_token', csrfToken());
+        body.set('runs', runsIn ? runsIn.value : '3');
+        body.set('size', sizeIn ? sizeIn.value : '1024x1024');
+        body.set('warmup', warmIn ? warmIn.value : '1');
+        body.set('steps', stepsIn ? stepsIn.value : '0');
+
+        try {
+            const res = await fetch('../api/image_benchmark.php', {
+                method: 'POST',
+                cache: 'no-store',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                body: body.toString()
+            });
+            const data = await res.json();
+            if (data && data.ok) {
+                result.style.color = 'var(--success)';
+                const sec = (data.benchmark && data.benchmark.summary && data.benchmark.summary.generation_seconds) || {};
+                result.textContent = '✓ Benchmark abgeschlossen: Median '
+                    + number(sec.median, 3) + ' s/Bild';
+                renderBenchmark(data);
+            } else if (data && data.loading) {
+                result.style.color = 'var(--warning)';
+                result.textContent = '⏳ ' + (data.message || 'ImageInt lädt noch – bitte danach erneut starten.');
+            } else {
+                result.style.color = 'var(--error)';
+                result.textContent = '✗ ' + ((data && (data.message || data.error)) || 'Benchmark fehlgeschlagen.');
+            }
+        } catch (e) {
+            result.style.color = 'var(--error)';
+            result.textContent = '✗ Netzwerkfehler: ' + e.message;
+        } finally {
+            button.disabled = false;
+            button.textContent = '▶ Benchmark starten';
+        }
+    });
 })();
 </script>
 

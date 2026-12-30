@@ -88,7 +88,8 @@ OpenAI-compatible API.
 | `api/healthcheck.php` | Aggregated health status of all LLM endpoints |
 | `api/image_status.php` | Job status of a running image render; also adopts the finished PNG into the stored session |
 | `api/image_notify.php` | Records the user's consent to the completion e-mail in `image_notifications` |
-| `api/image_health.php` | Admin connection test against ImageInt (`/v1/ready`, `/v1/health`); `quiet=1`/`compact=1` for the auto-refresh download panel, `fresh=1` bypasses the ImageInt health cache |
+| `api/image_health.php` | Admin connection test against ImageInt (`/v1/ready`, `/v1/health`); `quiet=1`/`compact=1` for the auto-refresh download panel, `fresh=1` bypasses the ImageInt health cache; returns `image_models`/`image_active` from `/v1/models` for the global model selection |
+| `api/image_benchmark.php` | Reproducible image-generation benchmark from the admin card or CLI (`--runs`, `--size`, `--seed`, `--steps`, `--model`, `--format=text|json`); reports time per image and hardware/model metadata |
 | `api/image_notify_worker.php` | Cron/CLI worker: drains `image_notifications` and sends the completion mails |
 | `api/openai/v1/**` | OpenAI-compatible endpoints **without** tools |
 | `api/openai-tools/v1/**` | OpenAI-compatible endpoints **with** tools |
@@ -368,7 +369,8 @@ the tool name stays `generate_image` (`generate_image_comfy` is gone). Entered f
 
 ```
 Text model ── tool call generate_image ─► api/chat.php ─► imageIntGenerate()
-   ├─ POST /v1/images/generations { prompt, negative_prompt?, size?, wait:false } ─► 202
+   ├─ POST /v1/models/select { model } (global, admin) ─► 200/202
+   ├─ POST /v1/images/generations { prompt, model?, negative_prompt?, size?, wait:false } ─► 202
    ├─ GET  /v1/jobs/{job_id}   (poll while status queued|running, read `stage`)
    └─ GET  /v1/jobs/{job_id}/image ─► PNG cached in image_output/
 ```

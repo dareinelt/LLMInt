@@ -524,4 +524,119 @@ test_case('imageIntClientJob() lässt notify weg, wenn der Datensatz keine Zusti
     assert_false(array_key_exists('notify', $client));
 });
 
+// ── Modellwahl ────────────────────────────────────────────────────────────────
+
+test_case('imageIntModelLabel() kennt die eingebauten Modelle und kürzt fremde', function (): void {
+    assert_same('Qwen-Image-2.1', imageIntModelLabel('Qwen/Qwen-Image-2.1'));
+    assert_contains('Qwen-Image-2.1-Turbo', imageIntModelLabel('Qwen/Qwen-Image-2.1-Turbo'));
+    assert_same('checkpoint', imageIntModelLabel('other/checkpoint'));
+    assert_contains('Automatisch', imageIntModelLabel(''));
+});
+
+test_case('imageIntAvailableModels() liest die Modellliste des Gateways', function (): void {
+    $models = imageIntAvailableModels([
+        'image' => [
+            'active' => 'Qwen/Qwen-Image-2.1',
+            'available' => [
+                [
+                    'id' => 'Qwen/Qwen-Image-2.1',
+                    'label' => 'Qwen-Image-2.1',
+                    'steps' => 40,
+                    'quant' => 'none',
+                    'default' => true,
+                    'active' => true,
+                ],
+                [
+                    'id' => 'Qwen/Qwen-Image-2.1-Turbo',
+                    'label' => 'Qwen-Image-2.1-Turbo',
+                    'steps' => 8,
+                    'quant' => 'int4',
+                    'default' => false,
+                    'active' => false,
+                ],
+            ],
+        ],
+    ]);
+
+    assert_count(2, $models);
+    assert_same('Qwen/Qwen-Image-2.1', $models[0]['id']);
+    assert_same(true, $models[0]['active']);
+    assert_same(40, $models[0]['steps']);
+    assert_same('Qwen/Qwen-Image-2.1-Turbo', $models[1]['id']);
+    assert_same(8, $models[1]['steps']);
+    assert_same('int4', $models[1]['quant']);
+    assert_same(false, $models[1]['active']);
+});
+
+test_case('imageIntAvailableModels() fällt bei alten Endpunkten auf die Komponente zurück', function (): void {
+    $models = imageIntAvailableModels([
+        'models' => ['image' => ['model' => 'Qwen/Qwen-Image-2.1']],
+    ]);
+
+    assert_count(1, $models);
+    assert_same('Qwen/Qwen-Image-2.1', $models[0]['id']);
+    assert_same(true, $models[0]['active']);
+});
+
+test_case('imageIntAvailableModels() liefert ohne Modellblock eine leere Liste', function (): void {
+    assert_same([], imageIntAvailableModels([]));
+    assert_same([], imageIntAvailableModels(['image' => ['available' => 'kaputt']]));
+});
+
+// ── Benchmark-Helfer ──────────────────────────────────────────────────────────
+
+test_case('imageIntBenchmarkStats() berechnet Median/Mittel/Stabw robust', function (): void {
+    $stats = imageIntBenchmarkStats([10, 12, 11, 100.5]);
+
+    assert_same(4, $stats['count']);
+    assert_same(10.0, $stats['min']);
+    assert_same(100.5, $stats['max']);
+    assert_same(33.4, $stats['mean']);
+    assert_same(11.5, $stats['median']);
+    assert_true($stats['stdev'] > 0);
+    assert_same(['count' => 0, 'min' => null, 'max' => null, 'mean' => null, 'median' => null, 'stdev' => null], imageIntBenchmarkStats([]));
+});
+
+test_case('imageIntBenchmarkDefaults() sind feste reproduzierbare Werte', function (): void {
+    $defaults = imageIntBenchmarkDefaults();
+    assert_same(42, $defaults['seed']);
+    assert_same('1024x1024', $defaults['size']);
+    assert_same(false, $defaults['enhance']);
+    assert_true($defaults['steps'] === 0);
+    assert_true($defaults['runs'] >= 1);
+});
+
+test_case('imageIntBenchmarkSummaryText() gibt die Zeit pro Bild aus', function (): void {
+    $text = imageIntBenchmarkSummaryText([
+        'ok' => true,
+        'benchmark' => [
+            'version' => '1',
+            'endpoint' => 'http://imageint:8080',
+            'parameters' => [
+                'model' => 'Qwen/Qwen-Image-2.1',
+                'size' => '1024x1024', 'seed' => 42, 'steps' => 40,
+                'enhance' => false, 'runs' => 1, 'warmup' => 0,
+            ],
+            'hardware' => [
+                'host' => ['cpu_model' => 'Test CPU', 'cores' => 8, 'memory_gb' => 32, 'avx2' => true, 'avx512' => false],
+                'image' => ['model' => 'Qwen/Qwen-Image-2.1', 'quant' => 'none', 'device' => 'cpu', 'dtype' => 'bfloat16', 'cuda_gpu' => false, 'cpu_offload' => false],
+            ],
+            'runs' => [[
+                'run' => 1, 'model' => 'Qwen/Qwen-Image-2.1', 'seed' => 42,
+                'render_ms' => 42000, 'total_ms' => 42100, 'wall_ms' => 42500,
+                'generation_seconds' => 42.0, 'image_bytes' => 12345,
+            ]],
+            'summary' => [
+                'count' => 1,
+                'generation_seconds' => ['min' => 42.0, 'max' => 42.0, 'mean' => 42.0, 'median' => 42.0, 'stdev' => 0.0],
+                'generation_ms' => ['min' => 42000.0, 'max' => 42000.0, 'mean' => 42000.0, 'median' => 42000.0, 'stdev' => 0.0],
+            ],
+        ],
+    ]);
+
+    assert_contains('Durchlauf 1: 42.000 s/Bild', $text);
+    assert_contains('Median 42.000 s/Bild', $text);
+    assert_contains('Test CPU', $text);
+});
+
 exit(test_summary('ImageInt-Health'));

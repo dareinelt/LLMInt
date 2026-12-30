@@ -22,7 +22,8 @@
  *
  * Returns JSON:
  *   { ok, loading, busy, permanent, ready, reachable, status, message,
- *     retry_after, latency_ms, http, url, models: {…}, components: {…}, host: {…} }
+ *     retry_after, latency_ms, http, url, quant, models: {…}, image_models: […],
+ *     image_active, components: {…}, limits: {…}, host: {…} }
  *
  * `busy` means the host accepted the connection but the readiness probe ran
  * into its timeout – it is rendering, not unreachable.
@@ -84,6 +85,8 @@ $host       = null;
 $limits     = [];
 $quant      = '';
 $modelsRaw  = [];
+$imageModels = [];
+$imageActive = '';
 $authError  = '';
 
 if ($health['reachable'] && !$health['busy']) {
@@ -114,6 +117,11 @@ if ($health['reachable'] && !$health['busy']) {
         $models = imageIntModels($target, $token);
         if (is_array($models['models'])) {
             $modelsRaw = $models['models'];
+            $imageModels = imageIntAvailableModels($modelsRaw);
+            $imageBody = $modelsRaw['image'] ?? null;
+            if (is_array($imageBody)) {
+                $imageActive = trim((string) ($imageBody['active'] ?? ''));
+            }
         }
     }
 }
@@ -151,6 +159,8 @@ echo json_encode([
     'url'         => $health['url'],
     'quant'       => $quant,
     'models'      => $modelsRaw,
+    'image_models' => $imageModels,
+    'image_active' => $imageActive,
     'components'  => $components,
     'limits'      => $limits,
     'host'        => $host,

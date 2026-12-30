@@ -70,6 +70,7 @@ $imageTimeout         = imageIntTimeout();
 $imageSyncTimeout     = imageIntSyncTimeout();
 $imageEndpoints       = imageIntEndpoints();
 $imageStatus          = imageIntDashboardStatus(false);
+$imageModel           = imageIntModel();
 $imageNotifyEnabled   = imageNotifyEnabled();
 $imageConsentText     = getImageNotifyConsentText();
 $imageMailSubject     = getImageNotifyEmailSubject();
