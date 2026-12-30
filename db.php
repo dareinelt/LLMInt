@@ -395,15 +395,15 @@ function ensureRuntimeSchema(PDO $pdo): void
     // (https://github.com/dareinelt/ImageInt) that serves Qwen-Image-2.1 behind
     // one HTTP API and replaces the former AUTOMATIC1111 / ComfyUI integrations.
     // The `timeout` is the ceiling of the whole operation including job polling,
-    // which is why it defaults to 1800 seconds and not to the 120 of SpeechInt:
-    // rendering on a CPU takes minutes.
+    // which is why it defaults to 7200 seconds and not to the 120 of SpeechInt:
+    // rendering a 2K canvas on a CPU takes roughly 35 minutes.
     $pdo->exec("
         CREATE TABLE IF NOT EXISTS image_endpoints (
             id          INT          NOT NULL AUTO_INCREMENT,
             alias       VARCHAR(120) NOT NULL DEFAULT '',
             base_url    VARCHAR(500) NOT NULL,
             token       TEXT         NULL,
-            timeout     INT          NOT NULL DEFAULT 1800,
+            timeout     INT          NOT NULL DEFAULT 7200,
             is_active   TINYINT(1)   NOT NULL DEFAULT 1,
             sort_order  INT          NOT NULL DEFAULT 0,
             created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -418,7 +418,7 @@ function ensureRuntimeSchema(PDO $pdo): void
     foreach ([
         "ALTER TABLE image_endpoints ADD COLUMN alias      VARCHAR(120) NOT NULL DEFAULT '' AFTER id",
         "ALTER TABLE image_endpoints ADD COLUMN token      TEXT NULL AFTER base_url",
-        "ALTER TABLE image_endpoints ADD COLUMN timeout    INT NOT NULL DEFAULT 1800 AFTER token",
+        "ALTER TABLE image_endpoints ADD COLUMN timeout    INT NOT NULL DEFAULT 7200 AFTER token",
         "ALTER TABLE image_endpoints ADD COLUMN is_active  TINYINT(1) NOT NULL DEFAULT 1 AFTER timeout",
         "ALTER TABLE image_endpoints ADD COLUMN sort_order INT NOT NULL DEFAULT 0 AFTER is_active",
         "ALTER TABLE image_endpoints ADD COLUMN created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP AFTER sort_order",

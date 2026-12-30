@@ -67,7 +67,7 @@ services:
       # for a render before it hands over to the notification worker.
       IMAGEINT_URL: ${IMAGEINT_URL:-}
       IMAGEINT_TOKEN: ${IMAGEINT_TOKEN:-}
-      IMAGEINT_TIMEOUT: ${IMAGEINT_TIMEOUT:-1800}
+      IMAGEINT_TIMEOUT: ${IMAGEINT_TIMEOUT:-7200}
       IMAGEINT_SYNC_TIMEOUT: ${IMAGEINT_SYNC_TIMEOUT:-120}
       # PHP timezone (overrides docker/php.ini if set)
       TZ: ${TZ:-Europe/Berlin}

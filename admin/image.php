@@ -101,7 +101,7 @@ admin_help_text('image-ep-alias', 'Name',
 
 admin_help_text('image-ep-timeout', 'Auftrags-Obergrenze (Sekunden)',
     '10 – 86400 s. Obergrenze des <em>ganzen</em> Vorgangs einschließlich Polling, nicht eines '
-    . 'einzelnen HTTP-Aufrufs. Empfehlung: 1800.');
+    . 'einzelnen HTTP-Aufrufs. Empfehlung: 7200 (ein 2K-Render auf CPU dauert rund 35 Minuten).');
 
 admin_help_text('image-ep-url', 'Basis-URL des ImageInt-Servers',
     'Ohne Pfad – die API-Pfade (<code>/v1/ready</code>, <code>/v1/images/generations</code>, '
@@ -456,7 +456,7 @@ admin_help_text('image-ep-token', 'Auth-Token (X-Auth-Token)',
                             <label for="image-ep-timeout">Auftrags-Obergrenze (Sekunden) * <?php admin_help_button('image-ep-timeout'); ?></label>
                             <input type="number" id="image-ep-timeout" name="image_ep_timeout"
                                    min="10" max="86400" required
-                                   value="<?= $editImageEp ? (int) $editImageEp['timeout'] : 1800 ?>">
+                                   value="<?= $editImageEp ? (int) $editImageEp['timeout'] : 7200 ?>">
                         </div>
                     </div>
 
@@ -556,7 +556,7 @@ admin_help_text('image-ep-token', 'Auth-Token (X-Auth-Token)',
         aliasInput.value      = '';
         urlInput.value        = '';
         tokenInput.value      = '';
-        timeoutInput.value    = '1800';
+        timeoutInput.value    = '7200';
         activeCheck.checked   = true;
         if (clearCheck) { clearCheck.checked = false; }
         document.getElementById('image-ep-test-result').textContent = '';

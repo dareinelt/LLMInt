@@ -442,6 +442,19 @@ test_case('imageIntReady() behandelt ein transient 503 weiterhin als laden', fun
 
 // ── Zeitfenster: kurze Inline-Wartezeit, lange Abfrage im Browser ─────────────
 
+test_case('imageIntTimeout() deckt lange CPU-Renderzeiten ab', function (): void {
+    assert_same(7200, IMAGE_INT_TIMEOUT_DEFAULT,
+        'ein voller 2K-Render auf CPU dauert rund 35 Minuten');
+
+    putenv('IMAGEINT_TIMEOUT=3600');
+    assert_same(3600, imageIntTimeout(), 'die Konfiguration gilt weiter');
+
+    putenv('IMAGEINT_TIMEOUT=99999');
+    assert_same(7200, imageIntTimeout(), 'nach oben begrenzt');
+
+    putenv('IMAGEINT_TIMEOUT');
+});
+
 test_case('imageIntInlineWait() bleibt kurz, egal wie groß IMAGEINT_SYNC_TIMEOUT ist', function (): void {
     putenv('IMAGEINT_SYNC_TIMEOUT=600');
     assert_same(600, imageIntSyncTimeout(), 'die konfigurierte Obergrenze gilt weiter');

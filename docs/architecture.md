@@ -702,8 +702,8 @@ Text-LLM ── Tool-Aufruf generate_image ──► api/chat.php
   (`imageIntStoreImage()`, `imageIntEnsureImage()`); der Auftrag wird am
   Assistenten-Eintrag der Sitzung unter `image_job` mitgeschrieben
   (`imageIntPatchJobInMessages()`, `imageIntPersistJobResult()`).
-- **Vier Zeitfenster, nicht verwechseln.** `IMAGEINT_TIMEOUT` (Standard 1800 s) ist
-  die Obergrenze des gesamten Rendervorgangs inklusive Polling.
+- **Vier Zeitfenster, nicht verwechseln.** `IMAGEINT_TIMEOUT` (Standard 7200 s)
+  ist die Obergrenze des gesamten Rendervorgangs inklusive Polling.
   `IMAGEINT_SYNC_TIMEOUT` (Standard 120 s) legt **nicht** fest, wie lange eine
   Chat-Anfrage blockiert, sondern begrenzt nur die beiden folgenden Werte.
   `imageIntCreateTimeout()` (20–45 s) ist das Zeitlimit des auftragserzeugenden
